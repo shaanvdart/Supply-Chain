@@ -1,0 +1,32 @@
+{
+    "missing_columns": [],
+    "null_values": {
+        "Days for shipping (real)": 0,
+        "Days for shipment (scheduled)": 0,
+        "Benefit per order": 0,
+        "Sales per customer": 0,
+        "Delivery Status": 0,
+        "Late_delivery_risk": 0,
+        "Category Id": 0,
+        "Category Name": 0,
+        "Type": 0,
+        "Customer City": 0,
+        "order date (DateOrders)": 0
+    },
+    "duplicates": 0,
+    "date_parsed": "success",
+    "encoding_columns": [
+        "Type",
+        "Delivery Status",
+        "Category Name",
+        "Customer City"
+    ],
+    "scaling_applied": [
+        "MinMax",
+        "Standard"
+    ],
+    "row_count_before_cleaning": 180519,
+    "row_count_after_cleaning": 180519,
+    "schema_path": "logs/schema_definition.json",
+    "encoding_map_path": "logs/encoding_map.json"
+}
