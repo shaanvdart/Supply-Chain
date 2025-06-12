@@ -1,0 +1,31 @@
+Days for shipping (real)         0
+Days for shipment (scheduled)    0
+Benefit per order                0
+Sales per customer               0
+Delivery Status                  0
+Late_delivery_risk               0
+Category Id                      0
+Category Name                    0
+Type                             0
+Customer City                    0
+order date (DateOrders)          0
+dtype: int64
+2025-06-11 18:38:15,982 INFO Duplicate rows: 0
+2025-06-11 18:38:16,221 INFO Dates parsed successfully
+2025-06-11 18:38:16,231 WARNING Outlier alert in 'Benefit per order': 18942 rows
+2025-06-11 18:38:16,231 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
+2025-06-11 18:38:16,237 WARNING Outlier alert in 'Sales per customer': 1943 rows
+2025-06-11 18:38:16,237 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
+2025-06-11 18:38:16,511 INFO Row count before clean: 180519, after clean: 180519
+2025-06-11 18:38:16,615 INFO MinMax scaling complete
+2025-06-11 18:38:16,656 INFO Standard scaling complete
+2025-06-11 18:38:16,663 INFO City-level sales aggregation successful
+2025-06-11 18:38:16,664 INFO Reconciliation for 'Days for shipping (real)' [MinMax]: before=631393.00, after=105232.17
+2025-06-11 18:38:16,664 INFO Reconciliation for 'Days for shipment (scheduled)' [MinMax]: before=529254.00, after=132313.50
+2025-06-11 18:38:16,664 INFO Reconciliation for 'Benefit per order' [MinMax]: before=3966902.97, after=149549.82
+2025-06-11 18:38:16,665 INFO Reconciliation for 'Sales per customer' [MinMax]: before=33054402.38, after=16404.82
+2025-06-11 18:38:16,665 INFO Reconciliation for 'Days for shipping (real)' [Standard]: before=631393.00, after=0.00
+2025-06-11 18:38:16,665 INFO Reconciliation for 'Days for shipment (scheduled)' [Standard]: before=529254.00, after=0.00
+2025-06-11 18:38:16,665 INFO Reconciliation for 'Benefit per order' [Standard]: before=3966902.97, after=-0.00
+2025-06-11 18:38:16,665 INFO Reconciliation for 'Sales per customer' [Standard]: before=33054402.38, after=-0.00
+2025-06-11 18:38:16,666 INFO Full validation pipeline executed.
