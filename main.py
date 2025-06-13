@@ -40,9 +40,15 @@ def write_local_alert(message: str) -> None:
 
 
 # === Constants ===
-from dotenv import load_dotenv
-load_dotenv()
-DATA_PATH = os.getenv("DATA_PATH")
+DATA_PATH = "DataCoSupplyChainDataset.csv"
+ENCODING = "ISO-8859-1"
+CATEGORICAL_COLS = ["Type", "Delivery Status", "Category Name", "Customer City"]
+NUMERIC_COLS = ["Benefit per order", "Sales per customer"]
+
+# === Load actual dataset ===
+df = pd.read_csv(DATA_PATH, encoding=ENCODING).dropna(
+    subset=NUMERIC_COLS + CATEGORICAL_COLS
+)
 
 CRITICAL_COLS = [
     "Days for shipping (real)",
