@@ -1,3 +1,5 @@
+2025-06-13 20:23:49,047 INFO All critical columns are present
+2025-06-13 20:23:49,262 INFO Nulls:
 Days for shipping (real)         0
 Days for shipment (scheduled)    0
 Benefit per order                0
@@ -10,56 +12,22 @@ Type                             0
 Customer City                    0
 order date (DateOrders)          0
 dtype: int64
-2025-06-11 18:38:15,982 INFO Duplicate rows: 0
-2025-06-11 18:38:16,221 INFO Dates parsed successfully
-2025-06-11 18:38:16,231 WARNING Outlier alert in 'Benefit per order': 18942 rows
-2025-06-11 18:38:16,231 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
-2025-06-11 18:38:16,237 WARNING Outlier alert in 'Sales per customer': 1943 rows
-2025-06-11 18:38:16,237 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
-2025-06-11 18:38:16,511 INFO Row count before clean: 180519, after clean: 180519
-2025-06-11 18:38:16,615 INFO MinMax scaling complete
-2025-06-11 18:38:16,656 INFO Standard scaling complete
-2025-06-11 18:38:16,663 INFO City-level sales aggregation successful
-2025-06-11 18:38:16,664 INFO Reconciliation for 'Days for shipping (real)' [MinMax]: before=631393.00, after=105232.17
-2025-06-11 18:38:16,664 INFO Reconciliation for 'Days for shipment (scheduled)' [MinMax]: before=529254.00, after=132313.50
-2025-06-11 18:38:16,664 INFO Reconciliation for 'Benefit per order' [MinMax]: before=3966902.97, after=149549.82
-2025-06-11 18:38:16,665 INFO Reconciliation for 'Sales per customer' [MinMax]: before=33054402.38, after=16404.82
-2025-06-11 18:38:16,665 INFO Reconciliation for 'Days for shipping (real)' [Standard]: before=631393.00, after=0.00
-2025-06-11 18:38:16,665 INFO Reconciliation for 'Days for shipment (scheduled)' [Standard]: before=529254.00, after=0.00
-2025-06-11 18:38:16,665 INFO Reconciliation for 'Benefit per order' [Standard]: before=3966902.97, after=-0.00
-2025-06-11 18:38:16,665 INFO Reconciliation for 'Sales per customer' [Standard]: before=33054402.38, after=-0.00
-2025-06-11 18:38:16,666 INFO Full validation pipeline executed.
-2025-06-13 08:35:13,313 INFO Dataset loaded successfully
-2025-06-13 08:35:13,314 INFO All critical columns are present
-2025-06-13 08:35:13,338 INFO Null values:
-Days for shipping (real)         0
-Days for shipment (scheduled)    0
-Benefit per order                0
-Sales per customer               0
-Delivery Status                  0
-Late_delivery_risk               0
-Category Id                      0
-Category Name                    0
-Type                             0
-Customer City                    0
-order date (DateOrders)          0
-dtype: int64
-2025-06-13 08:35:13,519 INFO Duplicate rows: 0
-2025-06-13 08:35:13,748 INFO Dates parsed successfully
-2025-06-13 08:35:13,757 WARNING Outlier alert in 'Benefit per order': 18942 rows
-2025-06-13 08:35:13,758 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
-2025-06-13 08:35:13,764 WARNING Outlier alert in 'Sales per customer': 1943 rows
-2025-06-13 08:35:13,764 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
-2025-06-13 08:35:14,019 INFO Row count before clean: 180519, after clean: 180519
-2025-06-13 08:35:14,117 INFO MinMax scaling complete
-2025-06-13 08:35:14,154 INFO Standard scaling complete
-2025-06-13 08:35:14,162 INFO City-level sales aggregation successful
-2025-06-13 08:35:14,162 INFO Reconciliation for 'Days for shipping (real)' [MinMax]: before=631393.00, after=105232.17
-2025-06-13 08:35:14,162 INFO Reconciliation for 'Days for shipment (scheduled)' [MinMax]: before=529254.00, after=132313.50
-2025-06-13 08:35:14,162 INFO Reconciliation for 'Benefit per order' [MinMax]: before=3966902.97, after=149549.82
-2025-06-13 08:35:14,163 INFO Reconciliation for 'Sales per customer' [MinMax]: before=33054402.38, after=16404.82
-2025-06-13 08:35:14,163 INFO Reconciliation for 'Days for shipping (real)' [Standard]: before=631393.00, after=0.00
-2025-06-13 08:35:14,163 INFO Reconciliation for 'Days for shipment (scheduled)' [Standard]: before=529254.00, after=0.00
-2025-06-13 08:35:14,163 INFO Reconciliation for 'Benefit per order' [Standard]: before=3966902.97, after=-0.00
-2025-06-13 08:35:14,163 INFO Reconciliation for 'Sales per customer' [Standard]: before=33054402.38, after=-0.00
-2025-06-13 08:35:14,164 INFO Full validation pipeline executed.
+Duplicates: 0
+2025-06-13 20:23:49,501 INFO Dates parsed successfully
+2025-06-13 20:23:49,511 WARNING Outlier alert in 'Benefit per order': 18942 rows
+2025-06-13 20:23:49,512 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
+2025-06-13 20:23:49,518 WARNING Outlier alert in 'Sales per customer': 1943 rows
+2025-06-13 20:23:49,518 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
+2025-06-13 20:23:49,792 INFO Row count before: 180519, after: 180519
+2025-06-13 20:23:49,893 INFO MinMax scaling complete
+2025-06-13 20:23:49,932 INFO Standard scaling complete
+2025-06-13 20:23:49,940 INFO City-level sales aggregation successful
+2025-06-13 20:23:49,940 INFO Days for shipping (real) [MinMax] before=631393.00, after=105232.17
+2025-06-13 20:23:49,940 INFO Days for shipment (scheduled) [MinMax] before=529254.00, after=132313.50
+2025-06-13 20:23:49,940 INFO Benefit per order [MinMax] before=3966902.97, after=149549.82
+2025-06-13 20:23:49,940 INFO Sales per customer [MinMax] before=33054402.38, after=16404.82
+2025-06-13 20:23:49,941 INFO Days for shipping (real) [Standard] before=631393.00, after=0.00
+2025-06-13 20:23:49,941 INFO Days for shipment (scheduled) [Standard] before=529254.00, after=0.00
+2025-06-13 20:23:49,941 INFO Benefit per order [Standard] before=3966902.97, after=-0.00
+2025-06-13 20:23:49,941 INFO Sales per customer [Standard] before=33054402.38, after=-0.00
+2025-06-13 20:23:49,941 INFO Validation pipeline completed
