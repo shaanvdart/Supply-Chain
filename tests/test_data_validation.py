@@ -32,7 +32,8 @@ def test_standard_scaling(sample_df):
     scaled_df = scale_numeric_columns(sample_df, ["Sales per customer"], method="Standard")
     col = "Sales per customer_Standard"
     assert np.isclose(scaled_df[col].mean(), 0.0, atol=1e-6)
-    assert np.isclose(scaled_df[col].std(), 1.0, atol=1e-6)
+    assert np.isclose(scaled_df[col].std(ddof=0), 1.0, atol=1e-6)
+
 
 # === #51 Encoding Tests ===
 def test_label_encoding_mapping(sample_df):
