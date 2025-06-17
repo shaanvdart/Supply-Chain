@@ -1,33 +1,32 @@
-2025-06-13 20:23:49,047 INFO All critical columns are present
-2025-06-13 20:23:49,262 INFO Nulls:
-Days for shipping (real)         0
-Days for shipment (scheduled)    0
-Benefit per order                0
-Sales per customer               0
-Delivery Status                  0
-Late_delivery_risk               0
-Category Id                      0
-Category Name                    0
-Type                             0
-Customer City                    0
-order date (DateOrders)          0
-dtype: int64
-Duplicates: 0
-2025-06-13 20:23:49,501 INFO Dates parsed successfully
-2025-06-13 20:23:49,511 WARNING Outlier alert in 'Benefit per order': 18942 rows
-2025-06-13 20:23:49,512 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
-2025-06-13 20:23:49,518 WARNING Outlier alert in 'Sales per customer': 1943 rows
-2025-06-13 20:23:49,518 WARNING ⚠️ Alert written to logs/anomaly_alerts.log
-2025-06-13 20:23:49,792 INFO Row count before: 180519, after: 180519
-2025-06-13 20:23:49,893 INFO MinMax scaling complete
-2025-06-13 20:23:49,932 INFO Standard scaling complete
-2025-06-13 20:23:49,940 INFO City-level sales aggregation successful
-2025-06-13 20:23:49,940 INFO Days for shipping (real) [MinMax] before=631393.00, after=105232.17
-2025-06-13 20:23:49,940 INFO Days for shipment (scheduled) [MinMax] before=529254.00, after=132313.50
-2025-06-13 20:23:49,940 INFO Benefit per order [MinMax] before=3966902.97, after=149549.82
-2025-06-13 20:23:49,940 INFO Sales per customer [MinMax] before=33054402.38, after=16404.82
-2025-06-13 20:23:49,941 INFO Days for shipping (real) [Standard] before=631393.00, after=0.00
-2025-06-13 20:23:49,941 INFO Days for shipment (scheduled) [Standard] before=529254.00, after=0.00
-2025-06-13 20:23:49,941 INFO Benefit per order [Standard] before=3966902.97, after=-0.00
-2025-06-13 20:23:49,941 INFO Sales per customer [Standard] before=33054402.38, after=-0.00
-2025-06-13 20:23:49,941 INFO Validation pipeline completed
+2025-06-17 13:34:09,708 - INFO - 📦 Starting data validation pipeline...
+2025-06-17 13:34:09,708 - INFO - Config loaded.
+2025-06-17 13:34:10,407 - INFO - Loaded dataset from data/raw/DataCoSupplyChainDataset.csv with shape (180519, 53)
+2025-06-17 13:34:10,407 - INFO - Raw data loaded: (180519, 53)
+2025-06-17 13:34:10,674 - INFO - Cleaned data: 0 rows removed
+2025-06-17 13:34:10,923 - INFO - Successfully parsed order date (DateOrders) to Parsed Date
+2025-06-17 13:34:10,929 - INFO - Cast column 'Days for shipping (real)' to type 'int'
+2025-06-17 13:34:10,929 - INFO - Cast column 'Days for shipment (scheduled)' to type 'float'
+2025-06-17 13:34:10,929 - INFO - Cast column 'Benefit per order' to type 'float'
+2025-06-17 13:34:10,930 - INFO - Cast column 'Sales per customer' to type 'float'
+2025-06-17 13:34:10,935 - INFO - Cast column 'Delivery Status' to type 'category'
+2025-06-17 13:34:10,936 - INFO - Cast column 'Late_delivery_risk' to type 'int'
+2025-06-17 13:34:10,936 - INFO - Cast column 'Category Id' to type 'int'
+2025-06-17 13:34:10,941 - INFO - Cast column 'Category Name' to type 'category'
+2025-06-17 13:34:10,945 - INFO - Cast column 'Type' to type 'category'
+2025-06-17 13:34:10,951 - INFO - Cast column 'Customer City' to type 'category'
+2025-06-17 13:34:10,991 - INFO - Cast column 'order date (DateOrders)' to type 'category'
+2025-06-17 13:34:10,995 - INFO - Cast column 'Parsed Date' to type 'datetime'
+2025-06-17 13:34:10,995 - INFO - Preprocessing done.
+2025-06-17 13:34:10,995 - INFO - All required columns are present.
+2025-06-17 13:34:10,998 - INFO - Null value summary: {'Days for shipping (real)': 0, 'Days for shipment (scheduled)': 0, 'Benefit per order': 0, 'Sales per customer': 0, 'Delivery Status': 0, 'Late_delivery_risk': 0, 'Category Id': 0, 'Category Name': 0, 'Type': 0, 'Customer City': 0, 'order date (DateOrders)': 0}
+2025-06-17 13:34:11,009 - WARNING - Outlier alert: 18942 rows in 'Benefit per order'
+2025-06-17 13:34:11,009 - WARNING - ⚠️ Alert written to logs/anomaly_alerts.log
+2025-06-17 13:34:11,015 - WARNING - Outlier alert: 1943 rows in 'Sales per customer'
+2025-06-17 13:34:11,016 - WARNING - ⚠️ Alert written to logs/anomaly_alerts.log
+2025-06-17 13:34:11,046 - INFO - Encoded Type with 4 classes
+2025-06-17 13:34:11,077 - INFO - Encoded Delivery Status with 4 classes
+2025-06-17 13:34:11,107 - INFO - Encoded Category Name with 50 classes
+2025-06-17 13:34:11,139 - INFO - Encoded Customer City with 563 classes
+2025-06-17 13:34:11,196 - INFO - MinMax scaling applied to: ['Days for shipping (real)', 'Days for shipment (scheduled)', 'Benefit per order', 'Sales per customer']
+2025-06-17 13:34:11,196 - INFO - Encoding and scaling done.
+2025-06-17 13:34:11,197 - INFO - Final report saved to logs/final_validation_report.json

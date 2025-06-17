@@ -1,3 +1,4 @@
+'''src/validation/normalization.py'''
 import logging
 import pandas as pd
 from sklearn.preprocessing import LabelEncoder, MinMaxScaler, StandardScaler
