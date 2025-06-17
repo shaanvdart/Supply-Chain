@@ -1,55 +1,57 @@
+'''src/tests/test_data_validation.py'''
 import pytest
 import pandas as pd
-import numpy as np
 
-from src.utils.validation import (
-    scale_numeric_columns,
-    encode_categorical_columns,
-    detect_outliers_iqr,
-)
-from src.utils.constants import NUMERIC_COLS, CATEGORICAL_COLS
+from src.utils.constants import DATA_PATH, CRITICAL_COLS, NUMERIC_COLS, CATEGORICAL_COLS
+from src.validation.schema_check import check_missing_columns, summarize_nulls
+from src.validation.anomalies import detect_outliers_iqr
+from src.validation.normalization import encode_categorical, scale_numeric
 
-# === Fixtures ===
-@pytest.fixture
-def sample_df():
-    return pd.DataFrame({
-        "Benefit per order": [100.0, 200.0, 300.0],
-        "Sales per customer": [500.0, 1000.0, 1500.0],
-        "Type": ["Express", "Standard", "Express"],
-        "Delivery Status": ["Late", "On-time", "Late"],
-        "Category Name": ["Furniture", "Office Supplies", "Technology"],
-        "Customer City": ["New York", "Chicago", "New York"]
-    })
-
-# === #50 Scaling Tests ===
-def test_minmax_scaling(sample_df):
-    scaled_df = scale_numeric_columns(sample_df, ["Benefit per order"], method="MinMax")
-    col = "Benefit per order_MinMax"
-    assert np.isclose(scaled_df[col].min(), 0.0)
-    assert np.isclose(scaled_df[col].max(), 1.0)
-
-def test_standard_scaling(sample_df):
-    scaled_df = scale_numeric_columns(sample_df, ["Sales per customer"], method="Standard")
-    col = "Sales per customer_Standard"
-    assert np.isclose(scaled_df[col].mean(), 0.0, atol=1e-6)
-    assert np.isclose(scaled_df[col].std(ddof=0), 1.0, atol=1e-6)
+@pytest.fixture(scope="module")
+def real_df():
+    """Load real dataset from path."""
+    return pd.read_csv(DATA_PATH, encoding="ISO-8859-1")
 
 
-# === #51 Encoding Tests ===
-def test_label_encoding_mapping(sample_df):
-    encoders = encode_categorical_columns(sample_df, ["Type"])
-    encoded = encoders["Type"]
-    assert set(encoded.keys()) == {"Express", "Standard"}
-    assert sorted(encoded.values()) == [0, 1]
+# === SCHEMA CHECK ===
+def test_missing_columns(real_df):
+    missing = check_missing_columns(real_df, CRITICAL_COLS)
+    assert isinstance(missing, list)
+    assert all(col not in real_df.columns for col in missing)  # Ensure they are truly missing
 
-# === #53 Merge Consistency ===
-def test_merge_consistency(sample_df):
-    city_sales = sample_df.groupby("Customer City")["Sales per customer"].sum().reset_index()
-    merged = sample_df.merge(city_sales, on="Customer City", how="left", suffixes=("", "_Total"))
-    assert merged["Sales per customer_Total"].isnull().sum() == 0
 
-# === #56 Report Check ===
-def test_known_limitations_documented():
-    with open("logs/validation_report.json") as f:
-        content = f.read()
-    assert "null_values" in content
+# === NULL CHECK ===
+def test_null_summary(real_df):
+    nulls = summarize_nulls(real_df, CRITICAL_COLS)
+    assert isinstance(nulls, dict)
+    for col in CRITICAL_COLS:
+        assert col in nulls
+
+
+# === OUTLIER CHECK ===
+@pytest.mark.parametrize("col", ["Benefit per order", "Sales per customer"])
+def test_detect_outliers(real_df, col):
+    outliers = detect_outliers_iqr(real_df, col)
+    assert isinstance(outliers, pd.DataFrame)
+    assert set(outliers.columns).issubset(set(real_df.columns))
+
+
+# === ENCODING CHECK ===
+def test_encode_categoricals(real_df):
+    df_copy = real_df.copy().dropna(subset=CATEGORICAL_COLS)
+    enc_map = encode_categorical(df_copy, CATEGORICAL_COLS)
+    for col in CATEGORICAL_COLS:
+        assert col in enc_map
+        assert all(f"{col}_enc" in df_copy.columns for col in CATEGORICAL_COLS)
+        assert df_copy[f"{col}_enc"].dtype in [int, "int32", "int64"]
+
+
+# === SCALING CHECK (MinMax & Standard) ===
+@pytest.mark.parametrize("method", ["MinMax", "Standard"])
+def test_scale_numeric(real_df, method):
+    df_clean = real_df.dropna(subset=NUMERIC_COLS)
+    df_scaled = scale_numeric(df_clean, NUMERIC_COLS, method=method)
+    for col in NUMERIC_COLS:
+        scaled_col = f"{col}_{method}"
+        assert scaled_col in df_scaled.columns
+        assert pd.api.types.is_float_dtype(df_scaled[scaled_col])

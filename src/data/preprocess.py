@@ -1,5 +1,8 @@
+'''src/data/preprocess_data.py'''
 import pandas as pd
 import logging
+from sklearn.preprocessing import LabelEncoder
+
 
 logger = logging.getLogger(__name__)
 
@@ -42,4 +45,29 @@ def enforce_column_types(df: pd.DataFrame, schema: dict) -> pd.DataFrame:
             logger.info(f"Cast column '{col}' to type '{dtype}'")
         except Exception as e:
             logger.warning(f"Failed to cast column '{col}': {e}")
+    return df
+
+
+def add_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Adds date-based and lag features to the dataframe.
+    """
+    df["Parsed Date"] = pd.to_datetime(df["order date (DateOrders)"])
+    df["Month"] = df["Parsed Date"].dt.month
+    df["DayOfWeek"] = df["Parsed Date"].dt.dayofweek
+    df["IsWeekend"] = df["DayOfWeek"] >= 5
+
+    df = df.sort_values("Parsed Date")
+    df["RollingMean7"] = df["Sales per customer"].rolling(window=7, min_periods=1).mean()
+    df["Lag1"] = df["Sales per customer"].shift(1)
+
+    return df.dropna(subset=["RollingMean7", "Lag1"])
+
+def encode_categoricals(df: pd.DataFrame, cat_cols: list) -> pd.DataFrame:
+    """
+    Label-encodes categorical features.
+    """
+    for col in cat_cols:
+        le = LabelEncoder()
+        df[col] = le.fit_transform(df[col].astype(str))
     return df

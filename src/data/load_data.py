@@ -1,9 +1,10 @@
+'''src/data/load_data.py'''
 import pandas as pd
 import logging
 
 logger = logging.getLogger(__name__)
 
-def load_csv(path: str, encoding: str = "ISO-8859-1") -> pd.DataFrame:
+def load_raw_data(path: str, encoding: str = "ISO-8859-1") -> pd.DataFrame:
     """
     Loads a CSV file into a pandas DataFrame.
     """
