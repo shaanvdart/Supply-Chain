@@ -31,14 +31,27 @@ def test_scale_numeric_columns(raw_data, method):
     
     for col in NUMERIC_COLS:
         scaled_col = f"{col}_{method}"
-        assert scaled_col in df_scaled.columns
-        assert pd.api.types.is_float_dtype(df_scaled[scaled_col])
+        # Scaled column exists
+        assert scaled_col in df_scaled.columns, f"Scaled column missing: {scaled_col}"
+        # Scaled column is float dtype
+        assert pd.api.types.is_float_dtype(df_scaled[scaled_col]), f"Scaled column {scaled_col} not float type"
         # Value sanity check
         if method == "MinMax":
-            assert df_scaled[scaled_col].between(0, 1).all()
+            # All values should be in [0,1]
+            assert df_scaled[scaled_col].between(0, 1).all(), f"MinMax scaled column {scaled_col} not in [0,1]"
         elif method == "Standard":
             # mean ~ 0, std ~ 1 (not strict due to dropna & real data noise)
             mean_val = df_scaled[scaled_col].mean()
             std_val = df_scaled[scaled_col].std()
-            assert abs(mean_val) < 0.2
-            assert 0.8 < std_val < 1.2
+            assert abs(mean_val) < 0.2, f"Standard scaled column {scaled_col} mean not ~0"
+            assert 0.8 < std_val < 1.2, f"Standard scaled column {scaled_col} std not ~1"
+
+def test_scale_constant_column():
+    import pandas as pd
+    from src.utils.validation import scale_numeric_columns
+    df = pd.DataFrame({'num': [5, 5, 5, 5]})
+    minmax_scaled = scale_numeric_columns(df, ['num'], method='MinMax')
+    std_scaled = scale_numeric_columns(df, ['num'], method='Standard')
+    assert minmax_scaled['num_MinMax'].eq(0).all(), 'MinMax scaling of constant column should be 0'
+    assert std_scaled['num_Standard'].eq(0).all(), 'Standard scaling of constant column should be 0'
+

@@ -1,12 +1,13 @@
-'''src/pipelines/data_validation.py'''
 import logging
 import os
 import warnings
 import pandas as pd
 from sklearn.preprocessing import LabelEncoder, MinMaxScaler, StandardScaler
+from src.data.preprocess import preprocess_raw_data
 
 from src.utils.constants import CRITICAL_COLS, NUMERIC_COLS, CATEGORICAL_COLS, DATA_PATH, ENCODING
 from src.utils.io_utils import detect_outliers_iqr, write_local_alert, save_json
+from src.utils.schema_utils import load_schema
 
 # === Logging Setup ===
 os.makedirs("logs", exist_ok=True)
@@ -20,52 +21,31 @@ logger = logging.getLogger(__name__)
 def run_validation_pipeline():
     DATA_PATH = "data/raw/DataCoSupplyChainDataset.csv"
     df = pd.read_csv(DATA_PATH, encoding=ENCODING)
-    
 
-
-    # Validation
-    missing_cols = [col for col in CRITICAL_COLS if col not in df.columns]
-    if missing_cols:
-        logger.error(f"Missing critical columns: {missing_cols}")
-    else:
-        logger.info("All critical columns are present")
-
-    nulls = df[CRITICAL_COLS].isnull().sum()
-    dups = df.duplicated().sum()
-    logger.info(f"Nulls:\n{nulls}\nDuplicates: {dups}")
-
+    # === Schema-driven preprocessing and validation ===
     try:
-        df["Parsed Date"] = pd.to_datetime(df["order date (DateOrders)"], errors="raise")
-        logger.info("Dates parsed successfully")
-    except Exception as e:
-        logger.error(f"Date parsing error: {e}")
+        df_clean = preprocess_raw_data(df)
+        logger.info("Schema-driven preprocessing successful.")
+    except ValueError as e:
+        logger.error(f"Schema validation error: {e}")
+        print(f"❌ Validation error: {e}")
+        return
 
-    # Outliers
-    for col in ["Benefit per order", "Sales per customer"]:
-        outliers = detect_outliers_iqr(df, col)
-        if len(outliers) > 1000:
-            warning_msg = f"Outlier alert in '{col}': {len(outliers)} rows"
+    # Outlier detection and summary
+    from src.utils.validation import detect_outliers_iqr, summarize_outliers, remove_outliers_iqr
+    outlier_summary = summarize_outliers(df_clean, NUMERIC_COLS)
+    for col, n_outliers in outlier_summary.items():
+        if n_outliers > 1000:
+            warning_msg = f"Outlier alert in '{col}': {n_outliers} rows"
             logger.warning(warning_msg)
             write_local_alert(warning_msg)
             warnings.warn(warning_msg, RuntimeWarning)
-
-    # Schema definition
-    schema = {
-        col: (
-            "int" if "shipping" in col or "Id" in col or col == "Late_delivery_risk"
-            else "float" if col in ["Benefit per order", "Sales per customer"]
-            else "category"
-        )
-        for col in CRITICAL_COLS if col != "order date (DateOrders)"
-    }
-    schema["Parsed Date"] = "datetime"
-    save_json(schema, "logs/schema_definition.json")
-
-    # Clean data
-    row_count_before = len(df)
-    df_clean = df.drop_duplicates().dropna(subset=CRITICAL_COLS)
-    row_count_after = len(df_clean)
-    logger.info(f"Row count before: {row_count_before}, after: {row_count_after}")
+        logger.info(f"{col}: {n_outliers} outliers detected.")
+    # Optionally, remove outliers for downstream processing
+    df_no_outliers = df_clean.copy()
+    for col in NUMERIC_COLS:
+        df_no_outliers = remove_outliers_iqr(df_no_outliers, col)
+    logger.info(f"Data shape after removing outliers: {df_no_outliers.shape}")
 
     # Encoding
     encoders = {}
@@ -85,7 +65,7 @@ def run_validation_pipeline():
         scaled_dfs[scaler_name] = df_scaled
         logger.info(f"{scaler_name} scaling complete")
 
-    # Join check
+    # City-level aggregation check
     city_group = df_clean.groupby("Customer City")["Sales per customer"].sum().reset_index()
     if city_group["Customer City"].isnull().sum() == 0:
         logger.info("City-level sales aggregation successful")
@@ -99,19 +79,33 @@ def run_validation_pipeline():
 
     # Summary
     validation_summary = {
-        "missing_columns": missing_cols,
-        "null_values": nulls.to_dict(),
-        "duplicates": int(dups),
-        "date_parsed": "success" if "Parsed Date" in df.columns else "fail",
+        "row_count_before_cleaning": len(df),
+        "row_count_after_cleaning": len(df_clean),
         "encoding_columns": list(encoders.keys()),
         "scaling_applied": list(scalers.keys()),
-        "row_count_before_cleaning": row_count_before,
-        "row_count_after_cleaning": row_count_after,
-        "schema_path": "logs/schema_definition.json",
+        "schema_path": "configs/schema.yaml",
         "encoding_map_path": "logs/encoding_map.json",
     }
     save_json(validation_summary, "logs/validation_report.json")
     logger.info("Validation pipeline completed")
+
+    # === TYPE CHECK ===
+    schema = load_schema('configs/schema.yaml')
+    columns_schema = schema['columns']
+    mismatches = check_column_types(df, columns_schema)
+    if mismatches:
+        logger.error(f"Type mismatches found: {mismatches}")
+    else:
+        logger.info("All column types match schema.")
+
+    # === NULL CHECK ===
+    from src.utils.validation import check_required_nulls
+    nulls = check_required_nulls(df, columns_schema)
+    if nulls:
+        logger.error(f"Null values found in required columns: {nulls}")
+    else:
+        logger.info("No nulls in required columns.")
+
     print("✅ Validation pipeline complete. Check logs/ for output.")
 
 # Only run if called directly

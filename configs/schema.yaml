@@ -1,0 +1,194 @@
+columns:
+  Type:
+    type: string
+    required: true
+  Days for shipping (real):
+    type: int
+    required: true
+  Days for shipment (scheduled):
+    type: int
+    required: true
+  Benefit per order:
+    type: float
+    required: true
+  Sales per customer:
+    type: float
+    required: true
+  Delivery Status:
+    type: string
+    required: true
+  Late_delivery_risk:
+    type: int
+    required: false
+  Category Id:
+    type: int
+    required: false
+  Category Name:
+    type: string
+    required: true
+  Customer City:
+    type: string
+    required: true
+  Customer Country:
+    type: string
+    required: true
+  Customer Email:
+    type: string
+    required: true
+  Customer Fname:
+    type: string
+    required: true
+  Customer Id:
+    type: string
+    required: true
+  Customer Lname:
+    type: string
+    required: false
+  Customer Password:
+    type: string
+    required: false
+  Customer Segment:
+    type: string
+    required: false
+  Customer State:
+    type: string
+    required: true
+  Customer Street:
+    type: string
+    required: false
+  Customer Zipcode:
+    type: string
+    required: false
+  Department Id:
+    type: int
+    required: false
+  Department Name:
+    type: string
+    required: false
+  Latitude:
+    type: float
+    required: false
+  Longitude:
+    type: float
+    required: false
+  Market:
+    type: string
+    required: false
+  Order City:
+    type: string
+    required: true
+  Order Country:
+    type: string
+    required: true
+  Order Customer Id:
+    type: string
+    required: true
+  order date (DateOrders):
+    type: datetime
+    required: true
+  Order Id:
+    type: string
+    required: true
+  Order Item Cardprod Id:
+    type: string
+    required: false
+  Order Item Discount:
+    type: float
+    required: false
+  Order Item Discount Rate:
+    type: float
+    required: false
+  Order Item Id:
+    type: string
+    required: true
+  Order Item Product Price:
+    type: float
+    required: true
+  Order Item Profit Ratio:
+    type: float
+    required: false
+  Order Item Quantity:
+    type: int
+    required: true
+  Sales:
+    type: float
+    required: true
+  Order Item Total:
+    type: float
+    required: true
+  Order Profit Per Order:
+    type: float
+    required: false
+  Order Region:
+    type: string
+    required: false
+  Order State:
+    type: string
+    required: true
+  Order Status:
+    type: string
+    required: false
+  Order Zipcode:
+    type: string
+    required: false
+  Product Card Id:
+    type: string
+    required: false
+  Product Category Id:
+    type: int
+    required: false
+  Product Description:
+    type: string
+    required: false
+  Product Image:
+    type: string
+    required: false
+  Product Name:
+    type: string
+    required: true
+  Product Price:
+    type: float
+    required: true
+  Product Status:
+    type: string
+    required: false
+  shipping date (DateOrders):
+    type: datetime
+    required: true
+  Shipping Mode:
+    type: string
+    required: true
+
+  Days for shipping (real):
+    type: float
+    required: true
+  Days for shipment (scheduled):
+    type: float
+    required: true
+  Benefit per order:
+    type: float
+    required: true
+  Sales per customer:
+    type: float
+    required: true
+  Delivery Status:
+    type: string
+    required: true
+  Late_delivery_risk:
+    type: int
+    required: false
+  Category Id:
+    type: int
+    required: false
+  Category Name:
+    type: string
+    required: true
+  Type:
+    type: string
+    required: true
+  Customer City:
+    type: string
+    required: true
+  order date (DateOrders):
+    type: datetime
+    required: true
