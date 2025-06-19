@@ -45,7 +45,6 @@ CRITICAL_COLS = [
     "Order Zipcode",
     "Product Card Id",
     "Product Category Id",
-    "Product Category Name",
     "Product Description",
     "Product Image",
     "Product Name",
