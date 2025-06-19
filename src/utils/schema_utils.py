@@ -1,3 +1,4 @@
+'''src/utils/schema_utils.py'''
 import yaml
 
 def load_schema(path):

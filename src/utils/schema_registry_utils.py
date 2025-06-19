@@ -1,3 +1,4 @@
+'''src/utils/schema_registry_utils.py'''
 import yaml
 import difflib
 import os
