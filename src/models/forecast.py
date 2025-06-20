@@ -33,9 +33,11 @@ def load_model(model_name: str = "lgbm_model.pkl"):
 
 def classify_customer_type(row):
     consumer_keywords = ["Clothes", "Shoes", "Cosmetics", "Toys", "Household", "Sporting", "Personal"]
-    if any(keyword.lower() in row["Category Name"].lower() for keyword in consumer_keywords):
+    category = str(row.get("Category Name", "")).lower()
+    if any(keyword.lower() in category for keyword in consumer_keywords):
         return "Consumer"
     return "Enterprise"
+
 
 def preprocess_input(df: pd.DataFrame) -> pd.DataFrame:
     df = add_features(df)
