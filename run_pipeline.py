@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+'''run_pipeline.py'''
 """
 CLI entrypoint for the unified supply chain forecasting pipeline.
 Allows running the full pipeline from the command line with arguments, or from notebooks/scripts via import.

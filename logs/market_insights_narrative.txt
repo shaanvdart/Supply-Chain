@@ -13,3 +13,12 @@ Recommendations:
   - Review pricing or promotion strategies for bottom categories like '29'.
   - Monitor demand volatility in '298'—large fluctuations detected.
   - Investigate 1136 outlier(s) detected in predicted sales.
+
+Correlation Analysis 
+No strong linear correlation observed between Late Delivery Risk, Profit per Order, and Predicted Sales per Customer.
+Suggests delivery delays are not directly affecting profitability or customer sales behavior.
+
+Revenue Distribution
+Enterprise customers contribute 99.2% of total predicted revenue.
+Business is heavily reliant on enterprise accounts. Risk mitigation strategies should prioritize this segment.
+Consumer segment shows negligible revenue contribution. May be deprioritized or further analyzed for growth opportunities.
