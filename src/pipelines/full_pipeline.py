@@ -1,3 +1,5 @@
+'''src/pipelines/full_pipeline.py'''
+
 import os
 import logging
 import pandas as pd
