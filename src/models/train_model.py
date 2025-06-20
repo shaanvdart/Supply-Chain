@@ -85,12 +85,8 @@ def encode_categoricals(df: pd.DataFrame, cat_cols: list) -> pd.DataFrame:
     return df
 
 
-def train_model():
-    df = pd.read_csv(DATA_PATH, encoding='ISO-8859-1')
-    logging.info(f"Loaded data with shape: {df.shape}")
-
-    df = add_features(df)
-    df = encode_categoricals(df, ["Type", "Delivery Status", "Category Name", "Customer City"])
+def train_model(df: pd.DataFrame):
+    logging.info(f"Training model on data with shape: {df.shape}")
 
     features = [
         "Days for shipping (real)",
@@ -163,8 +159,14 @@ def train_model():
     with open("logs/metrics.json", "w") as f:
         json.dump(metrics, f, indent=4)
 
+    return model
+
     logging.info("Evaluation metrics and plots saved.")
 
 
 if __name__ == "__main__":
-    train_model()
+    # For standalone runs, load and preprocess data here
+    df = pd.read_csv(DATA_PATH, encoding='ISO-8859-1')
+    df = add_features(df)
+    df = encode_categoricals(df, ["Type", "Delivery Status", "Category Name", "Customer City"])
+    train_model(df)
