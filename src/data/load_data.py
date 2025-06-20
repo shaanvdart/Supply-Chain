@@ -15,3 +15,4 @@ def load_raw_data(path: str, encoding: str = "ISO-8859-1") -> pd.DataFrame:
     except Exception as e:
         logger.error(f"Failed to load CSV: {e}")
         raise
+
