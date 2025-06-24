@@ -1,0 +1,567 @@
+city,count
+Caguas,66770
+Ahmedabad,19676
+Vadodara,19578
+Surat,17842
+Chicago,3885
+Los Angeles,3417
+Brooklyn,3412
+New York,1816
+Philadelphia,1577
+Bronx,1500
+San Diego,1437
+Miami,1314
+Houston,1297
+Las Vegas,1164
+Dallas,1029
+Aurora,1015
+Detroit,958
+Phoenix,945
+San Jose,943
+Cleveland,784
+Lancaster,762
+San Antonio,730
+Memphis,707
+Virginia Beach,691
+El Paso,649
+Fort Lauderdale,646
+Columbus,642
+Washington,627
+Honolulu,609
+Tucson,582
+Bakersfield,581
+Baltimore,565
+Albuquerque,552
+Long Beach,546
+Newark,544
+Saint Paul,541
+Pompano Beach,540
+Santa Ana,512
+New Orleans,485
+Tempe,481
+Hialeah,455
+Riverside,449
+Orlando,446
+San Francisco,431
+Atlanta,416
+Fresno,414
+Corona,412
+Portland,412
+Saint Louis,411
+Escondido,397
+Fort Worth,390
+Ontario,384
+Sacramento,382
+Tampa,376
+Laredo,362
+Richmond,361
+Florissant,353
+Antioch,347
+Elmhurst,345
+San Juan,337
+Salt Lake City,336
+West Chester,331
+Buffalo,331
+Anaheim,331
+Hayward,326
+Moreno Valley,324
+Elgin,321
+Marietta,318
+Oceanside,315
+Austin,314
+Lakewood,312
+Mission Viejo,307
+Columbia,302
+Bayamon,297
+Amarillo,292
+Jacksonville,291
+Eugene,289
+Garden Grove,288
+Modesto,287
+Fremont,284
+Jersey City,282
+Hollywood,281
+Sugar Land,278
+Simi Valley,277
+Oxnard,276
+Troy,268
+Jamaica,263
+Glendale,262
+Roswell,259
+Stockton,255
+Bend,254
+Encinitas,254
+Pomona,253
+San Bernardino,251
+Colorado Springs,251
+Strongsville,248
+San Marcos,246
+Hamilton,246
+Middletown,246
+Spring Valley,245
+Brownsville,245
+Salem,245
+West Covina,242
+York,241
+Staten Island,241
+Hyattsville,241
+Apex,240
+Irving,239
+Greensboro,237
+Denver,236
+Van Nuys,236
+Winnetka,236
+Fullerton,235
+San Benito,234
+Costa Mesa,228
+Lockport,225
+Chandler,225
+Greeley,224
+Dearborn,223
+Compton,221
+Chula Vista,221
+Union City,220
+Princeton,220
+Newburgh,219
+Plano,218
+Rowland Heights,218
+Greenville,217
+Carlisle,217
+Humacao,216
+Freeport,214
+Quincy,211
+Milford,211
+Raleigh,211
+Mesa,210
+Tustin,208
+Augusta,207
+El Cajon,207
+Tallahassee,207
+Endicott,206
+Daly City,200
+Loveland,200
+Jackson,199
+Milwaukee,198
+Wichita,198
+Ventura,197
+North Hollywood,195
+Lake Forest,194
+Elyria,194
+Mount Pleasant,193
+Carlsbad,192
+Gardena,191
+Huntington Beach,191
+Cumberland,190
+Highland,190
+Vista,190
+Moline,189
+Mililani,189
+Longmont,188
+Fairfield,187
+Santa Cruz,187
+Oregon City,187
+Indianapolis,186
+Silver Spring,185
+Seattle,185
+Ann Arbor,185
+Carol Stream,184
+Sunnyvale,184
+Carrollton,184
+La Crosse,184
+Rome,182
+Brighton,180
+Fontana,180
+Hamtramck,179
+Bridgeton,178
+La Mesa,177
+Louisville,176
+Woodbridge,175
+Catonsville,174
+Walnut,173
+Chesapeake,172
+Plymouth,172
+Piscataway,172
+North Richland Hills,171
+Irwin,169
+Manati,169
+Del Rio,169
+Opelousas,168
+Meridian,167
+North Las Vegas,166
+Weslaco,166
+Canton,166
+New Bedford,165
+Rochester,164
+College Station,163
+Stockbridge,162
+Mount Prospect,162
+Wayne,162
+Lawrence,162
+Pekin,162
+Panorama City,161
+Mission,161
+Fayetteville,159
+Murfreesboro,159
+Granada Hills,158
+Brandon,158
+Tonawanda,158
+Kent,158
+Ogden,157
+Harlingen,156
+Carson,156
+Webster,156
+Porterville,155
+Salinas,154
+Waipahu,153
+Carolina,153
+Pharr,153
+Dorchester Center,152
+Lenoir,152
+Potomac,151
+Orange Park,151
+Opa Locka,151
+Ballwin,151
+East Lansing,150
+Bell Gardens,150
+Diamond Bar,148
+Hanford,148
+Broken Arrow,148
+Wyoming,147
+Davis,146
+La Mirada,145
+Santa Clara,145
+Campbell,144
+Ypsilanti,144
+Beloit,143
+Martinsburg,143
+Bellflower,142
+Norfolk,142
+Toms River,142
+West Jordan,142
+Cerritos,141
+New Haven,141
+Mechanicsburg,141
+Morristown,141
+Frankfort,141
+Pawtucket,141
+Powder Springs,141
+Vega Baja,140
+West Orange,140
+South Richmond Hill,140
+Littleton,140
+Enfield,139
+Stamford,139
+Palatine,139
+Hampton,138
+Yonkers,138
+Marrero,137
+Azusa,137
+Bismarck,137
+North Hills,137
+Cordova,137
+Wyandotte,136
+Waukegan,136
+Lawrenceville,135
+Livermore,135
+Plainfield,135
+Westland,134
+Milpitas,133
+Hickory,133
+Saint Charles,133
+Hagerstown,133
+Salina,133
+Mayaguez,133
+New Brunswick,132
+Clearfield,132
+Burnsville,131
+Las Cruces,130
+Scottsdale,129
+Rego Park,129
+Rio Grande,129
+El Centro,129
+Napa,128
+Algonquin,128
+Bowling Green,128
+Warren,127
+Olathe,127
+Valrico,126
+Reynoldsburg,126
+El Monte,126
+Hanover,126
+San Sebastian,126
+San Ramon,126
+South Ozone Park,125
+Apopka,125
+Joliet,125
+Methuen,124
+Flushing,124
+Saginaw,124
+Chapel Hill,123
+South El Monte,123
+Roseville,123
+Arecibo,122
+Crystal Lake,122
+Montebello,122
+Findlay,122
+Germantown,121
+Far Rockaway,120
+Pittsfield,120
+Winter Park,120
+Duluth,119
+Levittown,119
+Hendersonville,119
+Beaverton,118
+Katy,118
+Alameda,118
+Madison,117
+Redmond,117
+Alhambra,117
+Guayama,116
+Visalia,116
+Ewa Beach,116
+Norcross,116
+Yauco,115
+Zanesville,115
+Lutz,115
+Dundalk,114
+Hilliard,114
+Clovis,114
+San Pablo,113
+Chino,113
+Watsonville,113
+Elk Grove,113
+Holland,112
+Tulare,112
+Pasadena,112
+Round Rock,112
+Mesquite,111
+Westerville,111
+Goose Creek,111
+Martinez,111
+Carmichael,111
+Hesperia,111
+Paramount,111
+Perth Amboy,110
+Knoxville,110
+Ridgewood,110
+Fond Du Lac,110
+Cypress,110
+North Tonawanda,110
+New Albany,109
+Baldwin Park,109
+Harvey,109
+Arlington,109
+Union,108
+Lombard,108
+Pico Rivera,108
+Chillicothe,108
+West New York,108
+Summerville,108
+Sanford,108
+Glenview,107
+Jonesboro,107
+Cupertino,107
+Stone Mountain,106
+Metairie,106
+Oak Lawn,106
+Alpharetta,106
+Trujillo Alto,105
+Wheaton,105
+Folsom,105
+East Brunswick,105
+Provo,105
+Annandale,104
+Baytown,104
+Richardson,104
+Gilroy,104
+Kaneohe,104
+Fountain Valley,103
+Fort Washington,102
+Victorville,102
+Woonsocket,102
+Lansdale,101
+Cary,101
+Peoria,100
+La Habra,100
+Pacoima,100
+Smyrna,100
+Federal Way,98
+Wheeling,98
+Guaynabo,98
+Laguna Niguel,98
+Sheboygan,98
+Granite City,97
+Clarksville,96
+North Bergen,96
+Bountiful,96
+Manchester,96
+Massillon,95
+Highland Park,95
+Canyon Country,95
+Eagle Pass,95
+Everett,95
+Rock Hill,94
+Decatur,94
+Bloomfield,93
+Annapolis,93
+Huntington Station,93
+Howell,92
+Yuma,92
+Doylestown,92
+Roseburg,92
+Charlotte,91
+Rancho Cordova,91
+Wilkes Barre,91
+Clementon,91
+Denton,91
+O Fallon,90
+Lompoc,90
+Cincinnati,90
+Hawthorne,89
+Canoga Park,89
+Lynwood,89
+Placentia,89
+Sylmar,89
+Lynn,88
+South San Francisco,88
+Morrisville,88
+Juana Diaz,88
+Passaic,88
+Garland,88
+Billings,87
+Muskegon,87
+Irvington,87
+Bristol,86
+Mentor,86
+Palmdale,86
+Rosemead,85
+Brockton,85
+New Braunfels,85
+Vallejo,85
+West Haven,85
+Astoria,85
+Lawton,84
+Indio,84
+Medford,84
+Bensalem,83
+Crown Point,83
+Cicero,83
+Woodside,83
+Rancho Cucamonga,83
+Sandusky,83
+Englewood,82
+Sun Valley,82
+Lynnwood,82
+Michigan City,82
+Stafford,81
+Tinley Park,80
+Henrico,80
+Lilburn,80
+Reseda,79
+Chino Hills,79
+Bolingbrook,79
+Ithaca,79
+Citrus Heights,78
+Saint Peters,78
+Fargo,78
+West Lafayette,78
+Massapequa,77
+Kailua,77
+Danbury,76
+Rio Rancho,76
+Vacaville,76
+Hollister,76
+Henderson,75
+Medina,75
+Broomfield,74
+Temecula,74
+Hacienda Heights,74
+South Gate,74
+Greensburg,73
+Des Plaines,73
+Springfield,73
+Painesville,73
+Westminster,73
+Parkville,73
+Mchenry,73
+Forest Hills,71
+Lindenhurst,71
+Albany,71
+Normal,70
+Dayton,70
+Edison,70
+Lewisville,70
+Merced,69
+Huntington Park,69
+Santee,68
+Williamsport,68
+Berwyn,67
+Peabody,67
+Dubuque,67
+Asheboro,67
+San Pedro,67
+Longview,67
+Gaithersburg,66
+Buena Park,66
+New Castle,66
+Douglasville,66
+Arlington Heights,66
+Madera,65
+Jackson Heights,65
+Revere,65
+Santa Fe,65
+Goleta,65
+Grove City,64
+Bayonne,64
+Laguna Hills,63
+Blacksburg,62
+Morganton,62
+Lithonia,61
+Glen Burnie,60
+Upland,59
+Colton,59
+Pittsburg,59
+Taylor,59
+Oakland,59
+Poway,57
+Conway,57
+Spring,56
+Mcallen,55
+Grand Prairie,54
+La Puente,54
+Nashville,53
+Bay Shore,53
+Tracy,53
+Chicago Heights,52
+Kenner,52
+Allentown,50
+Toa Baja,50
+Cayey,50
+Aguadilla,50
+Canovanas,48
+Lodi,48
+Wilmington,48
+Edinburg,47
+Santa Maria,47
+Bellingham,47
+Norwalk,46
+Oviedo,45
+Rialto,45
+Chambersburg,44
+Spokane,43
+Palo Alto,43
+Brentwood,39
+Toa Alta,39
+Taunton,36
+Hempstead,35
+Birmingham,35
+Gwynn Oak,35
+Reno,35
+Marion,34
+National City,30
+Sumner,28
+Bartlett,25
+Malden,22
+Ponce,22
+Freehold,13
+CA,3
