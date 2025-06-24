@@ -1,0 +1,147 @@
+# Supply Chain Forecasting Data Validation Pipeline Configuration
+# This file contains all configurable parameters for the validation pipeline
+
+# Data Loading Configuration
+data_loading:
+  encoding: 'utf-8'  # File encoding for CSV reading
+  max_missing_essential: 0.5  # Maximum fraction of essential columns that can be missing
+  chunksize: null  # Optional: chunk size for large files (null = load all at once)
+  
+# Data Preprocessing Configuration  
+preprocessing:
+  missing_threshold: 0.5  # Maximum fraction of missing values allowed per row
+  keep_duplicates: 'first'  # Which duplicate rows to keep ('first', 'last', false)
+  numeric_strategy: 'median'  # Strategy for filling numeric missing values ('mean', 'median', 'mode', 'zero')
+  categorical_strategy: 'mode'  # Strategy for filling categorical missing values ('mode', 'unknown')
+  
+  # Custom fill values for specific columns (optional)
+  custom_fill_values: {}
+    # revenue: 0
+    # order_qty: 1
+    # delivery_status: 'Unknown'
+
+# Data Validation Configuration
+validation:
+  outlier_threshold: 0.05  # Alert threshold for outlier percentage (5%)
+  scaling_method: 'MinMax'  # Method for numeric scaling ('MinMax', 'Standard', 'Robust')
+  
+  # Outlier detection settings
+  outlier_detection:
+    method: 'IQR'  # Method for outlier detection ('IQR', 'ZScore')
+    iqr_multiplier: 1.5  # IQR multiplier for outlier detection
+    zscore_threshold: 3  # Z-score threshold for outlier detection
+
+# Column Definitions
+columns:
+  # Expected columns in the dataset
+  expected:
+    - 'order_id'
+    - 'order_date' 
+    - 'customer_id'
+    - 'city'
+    - 'product_id'
+    - 'product_name'
+    - 'category'
+    - 'order_qty'
+    - 'revenue'
+    - 'delivery_status'
+    - 'channel'
+    - 'customer_type'
+    - 'country'
+  
+  # Essential columns that must be present for processing
+  essential:
+    - 'order_id'
+    - 'order_date'
+    - 'customer_id' 
+    - 'revenue'
+    - 'order_qty'
+  
+  # Numeric columns for statistical analysis
+  numeric:
+    - 'order_qty'
+    - 'revenue'
+  
+  # Categorical columns for encoding
+  categorical:
+    - 'city'
+    - 'category'
+    - 'delivery_status'
+    - 'channel'
+    - 'customer_type'
+    - 'country'
+  
+  # Datetime columns for parsing
+  datetime:
+    - 'order_date'
+  
+  # ID columns (will be treated as strings)
+  id_columns:
+    - 'order_id'
+    - 'customer_id'
+    - 'product_id'
+
+# Logging Configuration
+logging:
+  level: 'INFO'  # Logging level ('DEBUG', 'INFO', 'WARNING', 'ERROR')
+  format: '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+  date_format: '%Y-%m-%d %H:%M:%S'
+  
+  # Log file paths
+  files:
+    main_log: 'logs/data_validation.log'
+    anomaly_log: 'logs/anomaly_alerts.log'
+    report_output: 'logs/unified_orders_validation_report.json'
+
+# Data Quality Thresholds
+quality_thresholds:
+  max_missing_percentage: 50  # Maximum acceptable missing data percentage
+  min_completeness_score: 0.8  # Minimum data completeness score
+  max_duplicate_percentage: 10  # Maximum acceptable duplicate percentage
+  
+  # Revenue validation thresholds
+  revenue:
+    min_value: 0  # Minimum acceptable revenue value
+    max_value: 100000  # Maximum acceptable revenue value (for outlier detection)
+  
+  # Order quantity validation thresholds  
+  order_qty:
+    min_value: 1  # Minimum acceptable order quantity
+    max_value: 1000  # Maximum acceptable order quantity
+
+# File Paths (can be overridden by environment variables)
+paths:
+  data_file: 'data/raw/DataCoSupplyChainDataset.csv'
+  output_directory: 'logs/'
+  config_directory: 'configs/'
+
+# Feature Engineering Configuration (for future ML pipeline)
+feature_engineering:
+  create_derived_features: true
+  
+  # Date-based features to create from order_date
+  date_features:
+    - 'year'
+    - 'month' 
+    - 'day_of_week'
+    - 'quarter'
+    - 'is_weekend'
+  
+  # Aggregation features to create
+  aggregations:
+    customer_level:
+      - 'total_orders'
+      - 'total_revenue'
+      - 'avg_order_value'
+    
+    product_level:
+      - 'total_sold'
+      - 'total_revenue'
+      - 'avg_price'
+
+# Model Training Configuration (placeholder for future ML pipeline)
+model_config:
+  target_variable: 'revenue'  # Target variable for forecasting
+  test_size: 0.2  # Fraction of data for testing
+  validation_size: 0.2  # Fraction of training data for validation
+  random_state: 42  # Random seed for reproducibility
