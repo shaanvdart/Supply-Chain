@@ -350,3 +350,34 @@ def create_preprocessing_schema(
     
     logger.info(f"Created preprocessing schema with {len(schema_mapping)} column mappings")
     return schema_mapping
+
+def preprocess_raw_data(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Basic preprocessing: rename columns, handle missing values, remove duplicates.
+    """
+    df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
+    df = df.dropna(how="all")  # Drop empty rows
+    df = df.drop_duplicates()
+    
+    if 'order_date' in df.columns:
+        df['order_date'] = pd.to_datetime(df['order_date'], errors='coerce')
+    
+    return df
+
+def add_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Add basic time-based and derived features.
+    """
+    if 'order_date' in df.columns:
+        df['order_month'] = df['order_date'].dt.to_period('M').astype(str)
+        df['day_of_week'] = df['order_date'].dt.dayofweek
+    return df
+
+def encode_categoricals(df: pd.DataFrame, categorical_cols: list) -> pd.DataFrame:
+    """
+    One-hot or label encode categorical columns as needed.
+    """
+    for col in categorical_cols:
+        if col in df.columns:
+            df[col + "_enc"] = df[col].astype('category').cat.codes
+    return df
