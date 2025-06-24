@@ -209,6 +209,8 @@ class KimberlyClarkForecaster:
         return forecast_df[["order_date", "city", "category", "forecasted_revenue"]]
     
 
+
+
 def main():
     """Main execution function"""
     
@@ -284,3 +286,65 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+
+    # Add these at the bottom of forecast.py
+def forecast(df: pd.DataFrame, model_path: str) -> pd.DataFrame:
+    forecaster = KimberlyClarkForecaster(model_path)
+    df = forecaster.add_features(df)
+    df = forecaster.encode_categoricals(df, fit=False)
+    return forecaster.forecast_next_days(df, days=7)
+
+def generate_visualizations(df: pd.DataFrame, output_dir: str, trend_plot=None, city_plot=None, dist_plot=None):
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+    import os
+
+    os.makedirs(output_dir, exist_ok=True)
+
+    # Trend Plot
+    if trend_plot:
+        plt.figure(figsize=(12, 5))
+        df.groupby("order_date")["forecasted_revenue"].sum().plot()
+        plt.title("Forecasted Revenue Over Time")
+        plt.tight_layout()
+        plt.savefig(trend_plot)
+        plt.close()
+
+    # City Bar Plot
+    if city_plot:
+        top_cities = df.groupby("city")["forecasted_revenue"].sum().sort_values(ascending=False).head(10)
+        plt.figure(figsize=(10, 6))
+        sns.barplot(x=top_cities.values, y=top_cities.index)
+        plt.title("Top 10 Cities by Forecasted Revenue")
+        plt.tight_layout()
+        plt.savefig(city_plot)
+        plt.close()
+
+    # Distribution Plot
+    if dist_plot:
+        plt.figure(figsize=(10, 5))
+        sns.histplot(df["forecasted_revenue"], kde=True)
+        plt.title("Forecasted Revenue Distribution")
+        plt.tight_layout()
+        plt.savefig(dist_plot)
+        plt.close()
+
+def generate_market_insights(df: pd.DataFrame, output_dir: str, **kwargs):
+    top10 = df.groupby("category")["forecasted_revenue"].sum().sort_values(ascending=False).head(10)
+    bottom10 = df.groupby("category")["forecasted_revenue"].sum().sort_values().head(10)
+    insights = {
+        "top_10_categories": top10.to_dict(),
+        "bottom_10_categories": bottom10.to_dict(),
+        "total_revenue": df["forecasted_revenue"].sum()
+    }
+
+    if kwargs.get("top10_csv"):
+        top10.to_csv(kwargs["top10_csv"])
+    if kwargs.get("bottom10_csv"):
+        bottom10.to_csv(kwargs["bottom10_csv"])
+    if kwargs.get("summary_json"):
+        import json
+        with open(kwargs["summary_json"], "w") as f:
+            json.dump(insights, f, indent=2)

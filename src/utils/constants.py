@@ -16,35 +16,17 @@ def get_run_timestamp():
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 
 CRITICAL_COLS = [
-    "order_id",
-    "order_date", 
-    "customer_id",
-    "city",
-    "product_id",
-    "product_name",
-    "category",
-    "order_qty",
-    "revenue",
-    "delivery_status",
-    "channel",
-    "customer_type",
-    "country"
+    "order_id", "order_date", "product_id", "order_qty", "revenue"
 ]
 
 NUMERIC_COLS = [
-    "order_qty",
-    "revenue"
+    "order_qty", "revenue"
 ]
 
 CATEGORICAL_COLS = [
-    "city",
-    "product_name", 
-    "category",
-    "delivery_status",
-    "channel",
-    "customer_type",
-    "country"
+    "city", "category", "channel", "delivery_status", "customer_type", "country"
 ]
+
 
 # ID columns for reference/grouping
 ID_COLS = [
@@ -61,3 +43,5 @@ DATE_COLS = [
 DATA_PATH = "data/processed/unified_orders.csv"
 ENCODING = "utf-8"  # Changed from ISO-8859-1 as most modern CSVs use UTF-8
 MODEL_PATH = "models/"
+
+
