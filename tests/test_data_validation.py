@@ -1,6 +1,10 @@
 '''src/tests/test_data_validation.py'''
 import pytest
 import pandas as pd
+JOIN_KEYS = ['Order Id', 'order date (DateOrders)']
+SALES_COLUMN = 'Sales per customer'
+DATE_COLUMN = 'order date (DateOrders)'
+
 
 from src.utils.constants import DATA_PATH, CRITICAL_COLS, NUMERIC_COLS, CATEGORICAL_COLS
 from src.validation.schema_check import check_missing_columns, summarize_nulls
@@ -155,6 +159,41 @@ def test_encode_unseen_category():
     mapped = [le_mapping.get(str(val), -1) for val in unseen_df['cat']]
     assert mapped[-1] == -1, 'Unseen category not handled as -1'
 
+
+@pytest.fixture(scope="module")
+def raw_df():
+    df = pd.read_csv(DATA_PATH, encoding="ISO-8859-1")
+    df['order date (DateOrders)'] = pd.to_datetime(df['order date (DateOrders)'], errors='coerce')
+    df['shipping date (DateOrders)'] = pd.to_datetime(df['shipping date (DateOrders)'], errors='coerce')
+    return df
+
+# Structural consistency check (join keys)
+def test_duplicate_by_composite_key(raw_df):
+    dupes = raw_df.duplicated(subset=JOIN_KEYS + ['Order Item Id'])
+    assert not dupes.any(), " Duplicate rows found with Order Id + Date + Item Id"
+
+
+# Aggregation consistency pre/post cleaning
+def test_aggregation_consistency_after_cleaning(raw_df):
+    original_total = raw_df[SALES_COLUMN].sum()
+    cleaned_df = raw_df.dropna(subset=[SALES_COLUMN])
+    cleaned_total = cleaned_df[SALES_COLUMN].sum()
+    delta = abs(original_total - cleaned_total) / original_total
+    assert delta < 0.05, f" >5% change in total sales after cleaning: {delta:.2%}"
+
+#  File format and encoding
+def test_file_encoding_valid():
+    try:
+        df = pd.read_csv(DATA_PATH, encoding="ISO-8859-1")
+    except UnicodeDecodeError:
+        pytest.fail(" File encoding invalid or corrupt")
+
+# Date continuity check
+def test_date_range_continuity(raw_df):
+    date_series = raw_df[DATE_COLUMN].dropna().dt.normalize().sort_values().unique()
+    full_range = pd.date_range(start=date_series.min(), end=date_series.max(), freq='D')
+    missing = set(full_range) - set(date_series)
+    assert len(missing) < 10, f" {len(missing)} missing dates in expected daily range"
 
 
 # === SCALING CHECK (MinMax & Standard) ===

@@ -1,0 +1,75 @@
+{
+    "Predicted Sales per customer": {
+        "count": 180517.0,
+        "mean": 173.87050065716272,
+        "std": 109.48051496553514,
+        "min": -37.58458102647053,
+        "25%": 102.05367784262108,
+        "50%": 152.22330298573684,
+        "75%": 216.08176952113823,
+        "max": 1331.686965841769
+    },
+    "Top 10 Categories": {
+        "13": 1234.5393052862692,
+        "8": 620.440738765612,
+        "20": 599.6386972714289,
+        "15": 371.78617190284695,
+        "27": 310.77486028711996,
+        "11": 294.9984948442753,
+        "25": 265.4405564817556,
+        "18": 259.1458765993196,
+        "16": 250.13900470430164,
+        "41": 236.31058997966346
+    },
+    "Bottom 10 Categories": {
+        "29": 125.25543084335338,
+        "28": 117.88112445473709,
+        "24": 116.15685643971938,
+        "0": 105.60697800151671,
+        "37": 92.27094170261043,
+        "2": 70.60405240994574,
+        "45": 56.09002173105756,
+        "7": 40.86150689591598,
+        "43": 35.991006683965686,
+        "5": 29.81608003120963
+    },
+    "Top 5 Volatile Cities": {
+        "298": 214.5997865157015,
+        "263": 213.04383860225852,
+        "113": 197.81075747495382,
+        "44": 194.91759787971347,
+        "506": 185.99404981711535
+    },
+    "Outlier Count": 1136,
+    "narrative": "Pipeline version: 2025.06.19\nRun timestamp (local): 2025-06-20T12:17:20\nRun timestamp (UTC): 2025-06-20T17:17:20Z\nInput data: data/raw/DataCoSupplyChainDataset.csv\nModel: lgbm_model.pkl\nCLI args: {'data_path': 'data/raw/DataCoSupplyChainDataset.csv', 'encoding': 'ISO-8859-1', 'model_path': 'models/', 'model_name': 'lgbm_model.pkl', 'forecast_output': 'logs/forecast_results.csv', 'insights_output': 'logs/market_insights.png', 'output_dir': 'logs', 'trend_plot': None, 'city_plot': None, 'dist_plot': None, 'top10_csv': None, 'bottom10_csv': None, 'top10_plot': None, 'rolling_plot': None, 'city_vol_csv': None, 'city_vol_plot': None, 'outliers_csv': None, 'summary_json': None}\n\nTop product category: '13' with predicted sales per customer of 1234.54.\nMost volatile city: '298' (std dev: 214.60).\nMarket trend is UP (+14.54) over the last 30 days.\nRecommendations:\n  - Consider increasing stock or marketing for '13' and other top categories.\n  - Review pricing or promotion strategies for bottom categories like '29'.\n  - Monitor demand volatility in '298'\u2014large fluctuations detected.\n  - Investigate 1136 outlier(s) detected in predicted sales.",
+    "run_metadata": {
+        "pipeline_version": "2025.06.19",
+        "run_timestamp": {
+            "local": "2025-06-20T12:17:20",
+            "utc": "2025-06-20T17:17:20Z"
+        },
+        "data_path": "data/raw/DataCoSupplyChainDataset.csv",
+        "model_path": "models/",
+        "model_name": "lgbm_model.pkl",
+        "cli_args": {
+            "data_path": "data/raw/DataCoSupplyChainDataset.csv",
+            "encoding": "ISO-8859-1",
+            "model_path": "models/",
+            "model_name": "lgbm_model.pkl",
+            "forecast_output": "logs/forecast_results.csv",
+            "insights_output": "logs/market_insights.png",
+            "output_dir": "logs",
+            "trend_plot": null,
+            "city_plot": null,
+            "dist_plot": null,
+            "top10_csv": null,
+            "bottom10_csv": null,
+            "top10_plot": null,
+            "rolling_plot": null,
+            "city_vol_csv": null,
+            "city_vol_plot": null,
+            "outliers_csv": null,
+            "summary_json": null
+        }
+    }
+}
