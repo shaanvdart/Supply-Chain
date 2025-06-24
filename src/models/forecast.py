@@ -31,17 +31,20 @@ def load_model(model_name: str = "lgbm_model.pkl"):
     logging.info(f"Loading model from {model_path}")
     return joblib.load(model_path)
 
+def classify_customer_type(row):
+    consumer_keywords = ["Clothes", "Shoes", "Cosmetics", "Toys", "Household", "Sporting", "Personal"]
+    category = str(row.get("Category Name", "")).lower()
+    if any(keyword.lower() in category for keyword in consumer_keywords):
+        return "Consumer"
+    return "Enterprise"
+
 
 def preprocess_input(df: pd.DataFrame) -> pd.DataFrame:
     df = add_features(df)
     df = encode_categoricals(df, ["Type", "Delivery Status", "Category Name", "Customer City"])
-
     features = [
-        "Days for shipping (real)",
-        "Days for shipment (scheduled)",
-        "Benefit per order",
-        "Month", "DayOfWeek", "IsWeekend",
-        "Category Name", "Customer City", "Type",
+        "Days for shipping (real)", "Days for shipment (scheduled)", "Benefit per order",
+        "Month", "DayOfWeek", "IsWeekend", "Category Name", "Customer City", "Type",
         "RollingMean7", "Lag1"
     ]
     return df[features]
@@ -54,16 +57,32 @@ def forecast(input_data: Union[pd.DataFrame, str]) -> pd.DataFrame:
         df = input_data.copy()
 
     model = load_model()
-    original_df = df.copy()
+    df["Customer Type"] = df.apply(classify_customer_type, axis=1)
 
     df_prepared = preprocess_input(df)
     predictions = model.predict(df_prepared)
 
-    trimmed_df = original_df.iloc[-len(df_prepared):].copy()
-    trimmed_df["Predicted Sales per customer"] = predictions
+    # Align input and predictions
+    df = df.iloc[-len(predictions):].copy()
+    df["Predicted Sales per customer"] = predictions
 
-    logging.info(f"Forecast completed for {len(trimmed_df)} rows")
-    return trimmed_df  # Return all columns, not just a subset
+    logging.info(f"Forecast completed for {len(df)} rows")
+    return df
+
+
+def correlation_analysis(df: pd.DataFrame, output_dir="logs"):
+    os.makedirs(output_dir, exist_ok=True)
+    subset = df[["Late_delivery_risk", "Benefit per order", "Predicted Sales per customer"]].dropna()
+    corr_matrix = subset.corr()
+
+    plt.figure(figsize=(6, 5))
+    sns.heatmap(corr_matrix, annot=True, cmap="coolwarm", fmt=".2f")
+    plt.title("Correlation Between Late Delivery, Profit, and Sales")
+    plt.tight_layout()
+    path = os.path.join(output_dir, "correlation_heatmap.png")
+    plt.savefig(path, dpi=300)
+    plt.close()
+    print(f"Saved: {path}")
 
 
 def generate_visualizations(forecast_df: pd.DataFrame, output_dir: str = "logs", trend_plot: str = None, city_plot: str = None, dist_plot: str = None):
@@ -131,6 +150,20 @@ def generate_visualizations(forecast_df: pd.DataFrame, output_dir: str = "logs",
         print(f"Error generating visualizations: {str(e)}")
         import traceback
 
+def visualize_customer_type_distribution(df: pd.DataFrame, output_dir="logs"):
+    os.makedirs(output_dir, exist_ok=True)
+    summary = df.groupby("Customer Type")["Predicted Sales per customer"].sum()
+    total = summary.sum()
+    share = (summary / total * 100).round(2)
+
+    plt.figure(figsize=(6, 6))
+    plt.pie(share, labels=share.index, autopct='%1.1f%%', startangle=140, colors=sns.color_palette("Set2"))
+    plt.title("Revenue Distribution by Customer Type")
+    plt.tight_layout()
+    path = os.path.join(output_dir, "revenue_share_by_customer_type.png")
+    plt.savefig(path, dpi=300)
+    plt.close()
+    print(f"Saved: {path}")
 
 def generate_market_insights(
     forecast_df: pd.DataFrame,
@@ -294,3 +327,5 @@ if __name__ == "__main__":
     output_df.to_csv("logs/forecast_results.csv", index=False)
     print("Forecast saved to logs/forecast_results.csv")
     generate_visualizations(output_df)
+    correlation_analysis(output_df)
+    visualize_customer_type_distribution(output_df)
