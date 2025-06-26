@@ -1,0 +1,27 @@
+Feature,Importance
+order_qty,2002
+revenue_rolling_mean_7,1786
+revenue_lag_1,628
+revenue_rolling_std_7,554
+qty_rolling_mean_7,429
+qty_lag_1,160
+revenue_lag_7,130
+order_day,82
+order_day_of_week,46
+channel_Retail,36
+order_month,27
+category_encoded,26
+city_encoded,24
+is_late,4
+quarter,4
+is_weekend,2
+is_month_end,2
+is_month_start,2
+customer_type_Enterprise,2
+order_year,0
+country_USA,0
+delivery_status_Late delivery,0
+delivery_status_Late or partial,0
+delivery_status_On-time full,0
+delivery_status_Shipping canceled,0
+delivery_status_Shipping on time,0

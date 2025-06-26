@@ -24,8 +24,12 @@ NUMERIC_COLS = [
 ]
 
 CATEGORICAL_COLS = [
-    "city", "category", "channel", "delivery_status", "customer_type", "country"
+    "city", "category", "channel_Retail", "delivery_status_Late delivery", 
+    "delivery_status_Late or partial", "delivery_status_On-time full", 
+    "delivery_status_Shipping canceled", "delivery_status_Shipping on time", 
+    "customer_type_Enterprise", "country_USA"
 ]
+
 
 
 # ID columns for reference/grouping
@@ -40,7 +44,7 @@ DATE_COLS = [
     "order_date"
 ]
 
-DATA_PATH = "data/processed/unified_orders.csv"
+DATA_PATH = "data/processed/dataset.csv"
 ENCODING = "utf-8"  # Changed from ISO-8859-1 as most modern CSVs use UTF-8
 MODEL_PATH = "models/"
 
