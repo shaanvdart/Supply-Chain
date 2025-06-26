@@ -1,383 +1,162 @@
-'''src/data/preprocess_data.py'''
-
-import logging
-from typing import Dict, List, Optional, Union, Any
 import pandas as pd
 import numpy as np
 
-logger = logging.getLogger(__name__)
+# Load the unified dataset
+combined_df = pd.read_csv("data/processed/unified_orders.csv")
 
+# 1. Handle missing values
+# Check for missing values
+missing_values = combined_df.isnull().sum()
+print("Missing values before cleaning:")
+print(missing_values)
 
-def drop_missing_and_duplicates(
-    df: pd.DataFrame, 
-    essential_columns: List[str],
-    missing_threshold: float = 0.5,
-    keep_duplicates: str = 'first'
-) -> pd.DataFrame:
-    """
-    Remove rows with excessive missing values and duplicates.
-    
-    Args:
-        df: Input DataFrame
-        essential_columns: Columns that should not be entirely missing
-        missing_threshold: Maximum fraction of missing values allowed per row
-        keep_duplicates: Which duplicate to keep ('first', 'last', False for all)
-        
-    Returns:
-        Cleaned DataFrame
-    """
-    initial_shape = df.shape
-    df_cleaned = df.copy()
-    
-    # Remove rows where essential columns are ALL missing
-    available_essential = [col for col in essential_columns if col in df.columns]
-    if available_essential:
-        essential_missing_mask = df_cleaned[available_essential].isnull().all(axis=1)
-        rows_with_all_essential_missing = essential_missing_mask.sum()
-        
-        if rows_with_all_essential_missing > 0:
-            df_cleaned = df_cleaned[~essential_missing_mask]
-            logger.info(f"Removed {rows_with_all_essential_missing} rows with all essential columns missing")
-    
-    # Remove rows with too many missing values overall
-    missing_fraction = df_cleaned.isnull().sum(axis=1) / len(df_cleaned.columns)
-    high_missing_mask = missing_fraction > missing_threshold
-    rows_with_high_missing = high_missing_mask.sum()
-    
-    if rows_with_high_missing > 0:
-        df_cleaned = df_cleaned[~high_missing_mask]
-        logger.info(f"Removed {rows_with_high_missing} rows with >{missing_threshold:.1%} missing values")
-    
-    # Remove duplicates
-    if keep_duplicates != False:
-        duplicate_count = df_cleaned.duplicated().sum()
-        if duplicate_count > 0:
-            df_cleaned = df_cleaned.drop_duplicates(keep=keep_duplicates)
-            logger.info(f"Removed {duplicate_count} duplicate rows (kept '{keep_duplicates}')")
-    
-    final_shape = df_cleaned.shape
-    logger.info(f"Data cleaning completed: {initial_shape} -> {final_shape}")
-    
-    return df_cleaned
+# Handle missing `order_date` (drop rows with missing date)
+combined_df = combined_df.dropna(subset=['order_date'])
 
+# Handle other missing values by filling with reasonable defaults
+# Fix the FutureWarning by avoiding chained assignment
+combined_df = combined_df.copy()  # Create a proper copy to avoid chained assignment warnings
 
-def parse_datetime_columns(
-    df: pd.DataFrame, 
-    datetime_columns: List[str],
-    date_formats: Optional[List[str]] = None
-) -> pd.DataFrame:
-    """
-    Parse datetime columns with robust error handling for mixed formats.
-    
-    Args:
-        df: Input DataFrame
-        datetime_columns: List of column names to parse as datetime
-        date_formats: Optional list of specific formats to try
-        
-    Returns:
-        DataFrame with parsed datetime columns
-    """
-    df_processed = df.copy()
-    
-    # Default date formats to try
-    if date_formats is None:
-        date_formats = [
-            '%Y-%m-%d',
-            '%Y-%m-%d %H:%M:%S',
-            '%m/%d/%Y',
-            '%m/%d/%Y %H:%M:%S',
-            '%d/%m/%Y',
-            '%d/%m/%Y %H:%M:%S'
-        ]
-    
-    for col in datetime_columns:
-        if col not in df.columns:
-            logger.warning(f"Column '{col}' not found, skipping datetime parsing")
-            continue
-            
-        original_col = col
-        parsed_col = f"parsed_{col}"
-        
-        try:
-            # Log sample values for debugging
-            sample_values = df_processed[col].dropna().head(5).tolist()
-            logger.info(f"Sample {col} values: {sample_values}")
-            
-            # Try pandas' automatic parsing first (recommended approach for newer pandas)
-            try:
-                df_processed[parsed_col] = pd.to_datetime(
-                    df_processed[col], 
-                    errors='coerce'
-                )
-                success_rate = df_processed[parsed_col].notna().mean()
-                logger.info(f"Automatic parsing success rate for {col}: {success_rate:.1%}")
-                
-            except Exception as e:
-                logger.warning(f"Automatic parsing failed for {col}: {e}")
-                df_processed[parsed_col] = pd.NaT
-                success_rate = 0.0
-            
-            # Try specific formats if automatic parsing has low success rate
-            if success_rate < 0.9:
-                best_success_rate = success_rate
-                best_parsed = df_processed[parsed_col].copy()
-                
-                for date_format in date_formats:
-                    try:
-                        temp_parsed = pd.to_datetime(
-                            df_processed[col], 
-                            format=date_format,
-                            errors='coerce'
-                        )
-                        temp_success_rate = temp_parsed.notna().mean()
-                        
-                        if temp_success_rate > best_success_rate:
-                            best_success_rate = temp_success_rate
-                            best_parsed = temp_parsed
-                            logger.info(f"Better parsing with format '{date_format}': {temp_success_rate:.1%}")
-                            
-                    except Exception:
-                        continue
-                
-                df_processed[parsed_col] = best_parsed
-                success_rate = best_success_rate
-            
-            # Calculate final statistics
-            successful_parses = df_processed[parsed_col].notna().sum()
-            failed_parses = df_processed[parsed_col].isna().sum()
-            
-            logger.info(
-                f"Datetime parsing completed for {col}: {successful_parses} successful, "
-                f"{failed_parses} failed ({failed_parses/len(df_processed)*100:.1f}%)"
-            )
-            
-            # Log examples of failed parsing if any
-            if failed_parses > 0:
-                failed_examples = (
-                    df_processed[df_processed[parsed_col].isna()][col]
-                    .dropna()
-                    .head(3)
-                    .tolist()
-                )
-                if failed_examples:
-                    logger.warning(f"Failed datetime examples for {col}: {failed_examples}")
-                
-        except Exception as e:
-            logger.error(f"Datetime parsing failed for column {col}: {e}")
-            df_processed[f"parsed_{col}"] = pd.NaT
-    
-    return df_processed
+# For categorical columns, fill with the most frequent value
+if combined_df['delivery_status'].mode().size > 0:
+    combined_df['delivery_status'] = combined_df['delivery_status'].fillna(combined_df['delivery_status'].mode()[0])
+if combined_df['channel'].mode().size > 0:
+    combined_df['channel'] = combined_df['channel'].fillna(combined_df['channel'].mode()[0])
+combined_df['product_name'] = combined_df['product_name'].fillna('Unknown')
 
+# For numerical columns, fill with the median value
+combined_df['revenue'] = combined_df['revenue'].fillna(combined_df['revenue'].median())
+combined_df['order_qty'] = combined_df['order_qty'].fillna(combined_df['order_qty'].median())
 
-def enforce_column_types(
-    df: pd.DataFrame, 
-    schema_mapping: Dict[str, str]
-) -> pd.DataFrame:
+# 2. Function to parse dates based on country
+def parse_order_date_by_country(row):
     """
-    Enforce proper data types for columns based on schema mapping.
-    
-    Args:
-        df: Input DataFrame
-        schema_mapping: Dictionary mapping column names to desired types
-                       ('int', 'float', 'str', 'category', 'datetime', 'bool')
-        
-    Returns:
-        DataFrame with enforced types
+    Parse the order date based on the country format.
+    - India: YYYY-MM-DD (no time)
+    - USA: YYYY-MM-DD HH:MM:SS (with time)
+    - Others: Try flexible parsing
     """
-    df_typed = df.copy()
+    date_str = str(row['order_date'])
     
-    for column, target_type in schema_mapping.items():
-        if column not in df.columns:
-            logger.warning(f"Column '{column}' not found, skipping type enforcement")
-            continue
-            
-        try:
-            original_type = df_typed[column].dtype
-            
-            if target_type.lower() in ['int', 'integer']:
-                # Handle potential float to int conversion
-                df_typed[column] = pd.to_numeric(df_typed[column], errors='coerce')
-                df_typed[column] = df_typed[column].astype('Int64')  # Nullable integer
-                
-            elif target_type.lower() in ['float', 'numeric']:
-                df_typed[column] = pd.to_numeric(df_typed[column], errors='coerce')
-                
-            elif target_type.lower() in ['str', 'string', 'object']:
-                df_typed[column] = df_typed[column].astype('string')
-                
-            elif target_type.lower() == 'category':
-                df_typed[column] = df_typed[column].astype('category')
-                
-            elif target_type.lower() in ['datetime', 'datetime64']:
-                if not pd.api.types.is_datetime64_any_dtype(df_typed[column]):
-                    df_typed[column] = pd.to_datetime(df_typed[column], errors='coerce')
-                    
-            elif target_type.lower() in ['bool', 'boolean']:
-                df_typed[column] = df_typed[column].astype('boolean')
-                
-            else:
-                logger.warning(f"Unknown target type '{target_type}' for column '{column}'")
-                continue
-                
-            logger.info(f"Type conversion: {column} {original_type} -> {df_typed[column].dtype}")
-            
-        except Exception as e:
-            logger.error(f"Failed to convert {column} to {target_type}: {e}")
-            continue
+    if pd.isna(date_str) or date_str == 'nan':
+        return pd.NaT
     
-    return df_typed
-
-
-def handle_missing_values(
-    df: pd.DataFrame,
-    numeric_strategy: str = 'median',
-    categorical_strategy: str = 'mode',
-    custom_fill_values: Optional[Dict[str, Any]] = None
-) -> pd.DataFrame:
-    """
-    Handle missing values using different strategies.
-    
-    Args:
-        df: Input DataFrame
-        numeric_strategy: Strategy for numeric columns ('mean', 'median', 'mode', 'zero')
-        categorical_strategy: Strategy for categorical columns ('mode', 'unknown')
-        custom_fill_values: Dictionary of custom fill values for specific columns
-        
-    Returns:
-        DataFrame with missing values handled
-    """
-    df_filled = df.copy()
-    
-    if custom_fill_values is None:
-        custom_fill_values = {}
-    
-    for column in df.columns:
-        if column in custom_fill_values:
-            # Use custom fill value
-            fill_value = custom_fill_values[column]
-            df_filled[column] = df_filled[column].fillna(fill_value)
-            logger.info(f"Filled {column} missing values with custom value: {fill_value}")
-            
-        elif pd.api.types.is_numeric_dtype(df[column]):
-            # Handle numeric columns
-            if numeric_strategy == 'mean':
-                fill_value = df_filled[column].mean()
-            elif numeric_strategy == 'median':
-                fill_value = df_filled[column].median()
-            elif numeric_strategy == 'mode':
-                fill_value = df_filled[column].mode().iloc[0] if not df_filled[column].mode().empty else 0
-            elif numeric_strategy == 'zero':
-                fill_value = 0
-            else:
-                logger.warning(f"Unknown numeric strategy: {numeric_strategy}")
-                continue
-                
-            missing_count = df_filled[column].isnull().sum()
-            if missing_count > 0:
-                df_filled[column] = df_filled[column].fillna(fill_value)
-                logger.info(f"Filled {missing_count} missing values in {column} with {numeric_strategy}: {fill_value}")
-                
+    try:
+        if row['country'] == 'India':
+            # India format: YYYY-MM-DD (no time component)
+            return pd.to_datetime(date_str, format='%Y-%m-%d', errors='coerce')
+        elif row['country'] == 'USA':
+            # USA format: YYYY-MM-DD HH:MM:SS
+            return pd.to_datetime(date_str, format='%Y-%m-%d %H:%M:%S', errors='coerce')
         else:
-            # Handle categorical/string columns
-            if categorical_strategy == 'mode':
-                mode_values = df_filled[column].mode()
-                fill_value = mode_values.iloc[0] if not mode_values.empty else 'Unknown'
-            elif categorical_strategy == 'unknown':
-                fill_value = 'Unknown'
-            else:
-                logger.warning(f"Unknown categorical strategy: {categorical_strategy}")
-                continue
-                
-            missing_count = df_filled[column].isnull().sum()
-            if missing_count > 0:
-                df_filled[column] = df_filled[column].fillna(fill_value)
-                logger.info(f"Filled {missing_count} missing values in {column} with: {fill_value}")
-    
-    return df_filled
+            # For unknown countries, try flexible parsing
+            return pd.to_datetime(date_str, errors='coerce')
+    except:
+        # If all else fails, try pandas' general parsing
+        return pd.to_datetime(date_str, errors='coerce')
 
+# Apply the function to parse `order_date`
+print("Parsing order dates...")
+combined_df['order_date_parsed'] = combined_df.apply(parse_order_date_by_country, axis=1)
 
-def create_preprocessing_schema(
-    df: pd.DataFrame,
-    numeric_columns: List[str],
-    categorical_columns: List[str],
-    datetime_columns: List[str],
-    id_columns: Optional[List[str]] = None
-) -> Dict[str, str]:
-    """
-    Create a schema mapping for type enforcement based on column categorization.
-    
-    Args:
-        df: Input DataFrame
-        numeric_columns: List of numeric column names
-        categorical_columns: List of categorical column names  
-        datetime_columns: List of datetime column names
-        id_columns: Optional list of ID column names
-        
-    Returns:
-        Dictionary mapping column names to target types
-    """
-    schema_mapping = {}
-    
-    # Map numeric columns
-    for col in numeric_columns:
-        if col in df.columns:
-            schema_mapping[col] = 'float'
-    
-    # Map categorical columns
-    for col in categorical_columns:
-        if col in df.columns:
-            schema_mapping[col] = 'category'
-    
-    # Map datetime columns (use parsed versions if they exist)
-    for col in datetime_columns:
-        if col in df.columns:
-            schema_mapping[col] = 'datetime'
-        parsed_col = f"parsed_{col}"
-        if parsed_col in df.columns:
-            schema_mapping[parsed_col] = 'datetime'
-    
-    # Map ID columns
-    if id_columns:
-        for col in id_columns:
-            if col in df.columns:
-                schema_mapping[col] = 'str'
-    
-    # Auto-detect ID columns if not provided
-    if not id_columns:
-        for col in df.columns:
-            if 'id' in col.lower():
-                schema_mapping[col] = 'str'
-    
-    logger.info(f"Created preprocessing schema with {len(schema_mapping)} column mappings")
-    return schema_mapping
+# Replace the original order_date column with the parsed one
+combined_df['order_date'] = combined_df['order_date_parsed']
+combined_df = combined_df.drop('order_date_parsed', axis=1)
 
-def preprocess_raw_data(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Basic preprocessing: rename columns, handle missing values, remove duplicates.
-    """
-    df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
-    df = df.dropna(how="all")  # Drop empty rows
-    df = df.drop_duplicates()
+# Check for any remaining unparsed dates
+unparsed_dates = combined_df[combined_df['order_date'].isna()]
+if len(unparsed_dates) > 0:
+    print(f"Warning: {len(unparsed_dates)} rows have unparsed dates")
+    print("Sample unparsed rows:")
+    print(unparsed_dates[['order_date', 'country']].head())
     
-    if 'order_date' in df.columns:
-        df['order_date'] = pd.to_datetime(df['order_date'], errors='coerce')
-    
-    return df
+    # Let's check what the original order_date values were for these rows
+    # Load the original data to investigate
+    original_df = pd.read_csv("data/processed/unified_orders.csv")
+    problematic_indices = unparsed_dates.index
+    print("\nOriginal order_date values for unparsed rows:")
+    print(original_df.loc[problematic_indices, ['order_date', 'country']].head(10))
 
-def add_features(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Add basic time-based and derived features.
-    """
-    if 'order_date' in df.columns:
-        df['order_month'] = df['order_date'].dt.to_period('M').astype(str)
-        df['day_of_week'] = df['order_date'].dt.dayofweek
-    return df
+# Drop rows with unparsed dates
+combined_df = combined_df.dropna(subset=['order_date'])
 
-def encode_categoricals(df: pd.DataFrame, categorical_cols: list) -> pd.DataFrame:
-    """
-    One-hot or label encode categorical columns as needed.
-    """
-    for col in categorical_cols:
-        if col in df.columns:
-            df[col + "_enc"] = df[col].astype('category').cat.codes
-    return df
+# Show country distribution before encoding
+print(f"\nCountry distribution before encoding:")
+print(combined_df['country'].value_counts())
+
+# 3. Feature Engineering
+# Extracting year, month, day, and day of the week from the `order_date`
+combined_df['order_year'] = combined_df['order_date'].dt.year
+combined_df['order_month'] = combined_df['order_date'].dt.month
+combined_df['order_day'] = combined_df['order_date'].dt.day
+combined_df['order_day_of_week'] = combined_df['order_date'].dt.dayofweek  # 0=Monday, 6=Sunday
+
+# Create a new feature: is_late (True if "Late" in delivery_status)
+combined_df['is_late'] = combined_df['delivery_status'].apply(lambda x: 1 if 'Late' in str(x) else 0)
+
+# 4. Standardize text columns (e.g., `city`, `category`, `product_name`)
+combined_df['city'] = combined_df['city'].astype(str).str.strip().str.title()
+combined_df['category'] = combined_df['category'].astype(str).str.strip().str.title()
+combined_df['product_name'] = combined_df['product_name'].astype(str).str.strip().str.title()
+
+# 5. Encoding Categorical Variables
+# One-hot encode categorical features like 'channel', 'delivery_status', 'customer_type'
+# Note: Avoid encoding 'city' and 'category' if they have too many unique values
+print("Encoding categorical variables...")
+
+# Check unique values in categorical columns
+print(f"Unique channels: {combined_df['channel'].nunique()}")
+print(f"Unique delivery statuses: {combined_df['delivery_status'].nunique()}")
+print(f"Unique customer types: {combined_df['customer_type'].nunique()}")
+print(f"Unique cities: {combined_df['city'].nunique()}")
+print(f"Unique categories: {combined_df['category'].nunique()}")
+
+# One-hot encode only columns with reasonable number of categories
+categorical_cols = ['channel', 'delivery_status', 'customer_type', 'country']
+combined_df = pd.get_dummies(combined_df, columns=categorical_cols, drop_first=True)
+
+# For high-cardinality columns like city and category, use label encoding instead
+from sklearn.preprocessing import LabelEncoder
+
+le_city = LabelEncoder()
+le_category = LabelEncoder()
+
+combined_df['city_encoded'] = le_city.fit_transform(combined_df['city'])
+combined_df['category_encoded'] = le_category.fit_transform(combined_df['category'])
+
+# 6. Check and convert data types
+# Ensure `order_qty`, `revenue`, and `order_date` are the correct data types
+combined_df['order_qty'] = combined_df['order_qty'].astype(int)
+combined_df['revenue'] = combined_df['revenue'].astype(float)
+
+# 7. Remove duplicate rows
+print(f"Rows before removing duplicates: {len(combined_df)}")
+combined_df = combined_df.drop_duplicates()
+print(f"Rows after removing duplicates: {len(combined_df)}")
+
+# 8. Final data quality checks
+print("\nFinal data quality checks:")
+print(f"Date range: {combined_df['order_date'].min()} to {combined_df['order_date'].max()}")
+print(f"Total orders: {len(combined_df)}")
+
+# Check for country columns after one-hot encoding
+country_cols = [col for col in combined_df.columns if col.startswith('country_')]
+if country_cols:
+    print("Country distribution (after one-hot encoding):")
+    for col in country_cols:
+        count = combined_df[col].sum()
+        country_name = col.replace('country_', '')
+        print(f"  {country_name}: {count}")
+else:
+    print("No country columns found after encoding")
+
+# Save the cleaned dataset
+combined_df.to_csv("data/processed/dataset.csv", index=False)
+
+print(f"\n✅ Preprocessing complete. Cleaned dataset saved.")
+print(f"📊 Dataset shape: {combined_df.shape}")
+print(f"📋 Columns: {list(combined_df.columns)}")
+
+# Display first few rows to verify
+print("\nFirst 5 rows of processed data:")
+print(combined_df.head())
