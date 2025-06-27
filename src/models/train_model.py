@@ -19,26 +19,6 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")
 # Import constants (ensure DATA_PATH is imported correctly)
 from src.utils.constants import DATA_PATH, ENCODING, MODEL_PATH
 
-'''src/models/train_model.py'''
-import os
-import sys
-import logging
-import joblib
-import json
-import pandas as pd
-import numpy as np
-import lightgbm as lgb
-import matplotlib.pyplot as plt
-import seaborn as sns
-
-from math import sqrt
-from sklearn.model_selection import train_test_split, TimeSeriesSplit
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.preprocessing import StandardScaler
-
-# Add root to sys path for imports
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-
 # Set up logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
@@ -271,7 +251,7 @@ def plot_results(model, X_test, y_test, save_dir: str = "logs"):
 
 def main():
     """Main training pipeline"""
-    data_path = "data/processed/dataset.csv"
+    data_path = DATA_PATH
     
     if not os.path.exists(data_path):
         logging.error(f"❌ Dataset not found at {data_path}")
