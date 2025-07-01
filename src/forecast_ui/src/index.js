@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
-console.log('React version:', React.version);  // This will log the current React version.
+console.log('React version:', React.version); 
 
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
