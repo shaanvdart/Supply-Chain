@@ -15,7 +15,6 @@ const App = () => {
     startDate: new Date().toISOString().split('T')[0]
   });
 
-  // Load your dataset and model
   const loadDataAndModel = async () => {
     setLoading(true);
     setError(null);
@@ -28,8 +27,8 @@ const App = () => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          data_path: 'DATA_PATH', // This will be replaced with actual path from constants
-          format: 'auto' // Will detect CSV, JSON, etc.
+          data_path: 'DATA_PATH', 
+          format: 'auto' 
         })
       });
 
