@@ -56,6 +56,56 @@ class RetrainRequest(BaseModel):
     use_latest_data: bool = True
     save_model: bool = True
 
+def parse_mixed_dates(date_series):
+    """
+    Parse mixed date formats in the dataset
+    Handles both Indian (YYYY-MM-DD) and US (YYYY-MM-DD HH:MM:SS) formats
+    """
+    parsed_dates = []
+    invalid_count = 0
+    
+    for date_val in date_series:
+        if pd.isna(date_val):
+            parsed_dates.append(pd.NaT)
+            continue
+            
+        date_str = str(date_val).strip()
+        parsed_date = None
+        
+        # Try different date formats
+        date_formats = [
+            '%Y-%m-%d %H:%M:%S',  # US format with time
+            '%Y-%m-%d',           # Indian/ISO format
+            '%d-%m-%Y',           # DD-MM-YYYY
+            '%m/%d/%Y',           # MM/DD/YYYY
+            '%d/%m/%Y',           # DD/MM/YYYY
+            '%Y/%m/%d',           # YYYY/MM/DD
+        ]
+        
+        for fmt in date_formats:
+            try:
+                parsed_date = pd.to_datetime(date_str, format=fmt)
+                break
+            except (ValueError, TypeError):
+                continue
+        
+        # If no format worked, try pandas automatic parsing
+        if parsed_date is None:
+            try:
+                parsed_date = pd.to_datetime(date_str, infer_datetime_format=True)
+            except:
+                parsed_date = pd.NaT
+                invalid_count += 1
+        
+        parsed_dates.append(parsed_date)
+    
+    if invalid_count > 0:
+        print(f"⚠️  Could not parse {invalid_count} dates out of {len(date_series)} total dates")
+    else:
+        print(f"✅ Successfully parsed all {len(date_series)} dates")
+    
+    return pd.Series(parsed_dates)
+
 # Initialize model on startup
 @app.on_event("startup")
 async def startup_event():
@@ -170,18 +220,20 @@ async def predict(request: PredictRequest):
         if loaded_dataset is None:
             raise HTTPException(status_code=400, detail="No dataset loaded. Please load a dataset first.")
         
-        # Prepare the dataset similar to your original forecast endpoint
+        # Prepare the dataset with fixed date parsing
         df = loaded_dataset.copy()
         
-        # Parse 'order_date' with proper handling
+        # Parse 'order_date' with mixed format handling
         if 'order_date' in df.columns:
-            df['order_date'] = pd.to_datetime(df['order_date'], errors='coerce', dayfirst=True)
+            print("🔄 Parsing mixed date formats...")
+            df['order_date'] = parse_mixed_dates(df['order_date'])
             
             # Handle invalid rows by dropping them
             invalid_dates = df[df['order_date'].isnull()]
             if not invalid_dates.empty:
                 print(f"❌ Invalid dates found: {len(invalid_dates)} rows")
                 df = df.dropna(subset=['order_date'])
+                print(f"✅ Cleaned data: {len(df)} rows remaining")
             
             # Sort by order_date for proper lag calculations
             df = df.sort_values('order_date').reset_index(drop=True)
@@ -216,7 +268,7 @@ async def predict(request: PredictRequest):
         return {
             'status': 'success',
             'predictions': predictions.tolist(),
-            'dates': [date.strftime('%b %d') for date in future_dates],
+            'dates': [date.strftime('%Y-%m-%d') for date in future_dates],
             'confidence_upper': confidence_upper,
             'confidence_lower': confidence_lower,
             'historical_values': recent_historical,
@@ -315,7 +367,7 @@ async def get_model_info_endpoint():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error getting model info: {str(e)}")
 
-# Original forecast endpoint for backward compatibility
+# Fixed original forecast endpoint for backward compatibility
 @app.get("/api/forecast")
 async def get_forecast():
     """Original forecast endpoint - backward compatibility"""
@@ -323,19 +375,47 @@ async def get_forecast():
         if loaded_model is None or loaded_dataset is None:
             raise HTTPException(status_code=400, detail="Model or dataset not loaded")
         
+        # Get the latest date from the dataset for proper forecasting
+        df = loaded_dataset.copy()
+        if 'order_date' in df.columns:
+            print("🔄 Parsing dates for forecast endpoint...")
+            df['order_date'] = parse_mixed_dates(df['order_date'])
+            df = df.dropna(subset=['order_date'])
+            
+            if len(df) > 0:
+                latest_date = df['order_date'].max()
+                # Start forecast from the next day
+                start_date = (latest_date + timedelta(days=1)).strftime('%Y-%m-%d')
+                print(f"📅 Latest date in data: {latest_date.strftime('%Y-%m-%d')}")
+                print(f"📅 Starting forecast from: {start_date}")
+            else:
+                # Use current date if no valid dates found
+                start_date = datetime.now().strftime('%Y-%m-%d')
+                print(f"⚠️  No valid dates found, using current date: {start_date}")
+        else:
+            # Use current date if no order_date column
+            start_date = datetime.now().strftime('%Y-%m-%d')
+        
         # Use default parameters
         request = PredictRequest(
             forecast_days=10,
-            start_date=datetime.now().strftime('%Y-%m-%d'),
+            start_date=start_date,
             use_historical_data=True
         )
         
         # Call the predict function
         result = await predict(request)
         
-        # Transform to match original format
+        # Transform to match original format with proper date formatting
+        forecast_dates = []
+        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
+        
+        for i in range(10):
+            forecast_date = start_dt + timedelta(days=i)
+            forecast_dates.append(forecast_date.strftime('%Y-%m-%d'))
+        
         return {
-            'labels': [datetime.strptime(date, '%b %d').strftime('%Y-%m-%d') for date in result['dates']],
+            'labels': forecast_dates,
             'values': result['predictions'],
             'feature_count': result['feature_count'],
             'features_used': result['features_used']
@@ -372,9 +452,9 @@ def prepare_historical_data(df: pd.DataFrame) -> List[Dict]:
         if not date_col or not value_col:
             return []
         
-        # Prepare data
+        # Prepare data with fixed date parsing
         df_clean = df[[date_col, value_col]].copy()
-        df_clean[date_col] = pd.to_datetime(df_clean[date_col], errors='coerce')
+        df_clean[date_col] = parse_mixed_dates(df_clean[date_col])
         df_clean = df_clean.dropna()
         
         # Group by date and aggregate if needed
@@ -474,6 +554,16 @@ def generate_forecast_data(df: pd.DataFrame, df_features: pd.DataFrame, forecast
                 forecast_row['order_day'] = future_date.day
             if 'order_day_of_week' in df_features.columns:
                 forecast_row['order_day_of_week'] = future_date.weekday()
+            if 'quarter' in df_features.columns:
+                forecast_row['quarter'] = (future_date.month - 1) // 3 + 1
+            if 'is_month_start' in df_features.columns:
+                forecast_row['is_month_start'] = 1 if future_date.day == 1 else 0
+            if 'is_month_end' in df_features.columns:
+                # Check if it's the last day of the month
+                next_day = future_date + timedelta(days=1)
+                forecast_row['is_month_end'] = 1 if next_day.day == 1 else 0
+            if 'is_weekend' in df_features.columns:
+                forecast_row['is_weekend'] = 1 if future_date.weekday() >= 5 else 0
             
             forecast_rows.append(forecast_row)
         
@@ -662,6 +752,7 @@ def calculate_training_metrics(model, X_train: np.ndarray, y_train: np.ndarray) 
     except Exception as e:
         print(f"Error calculating training metrics: {e}")
         return {'error': str(e)}
+
 
 if __name__ == "__main__":
     import uvicorn

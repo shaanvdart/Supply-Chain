@@ -15,13 +15,17 @@ const App = () => {
     startDate: new Date().toISOString().split('T')[0]
   });
 
+  // Backend URL - adjust this to match your backend server
+  const BACKEND_URL = 'http://localhost:8000';
+
+  // Load data and model from backend
   const loadDataAndModel = async () => {
     setLoading(true);
     setError(null);
     
     try {
       // Load historical data from your dataset
-      const dataResponse = await fetch('/api/load-dataset', {
+      const dataResponse = await fetch(`${BACKEND_URL}/api/load-dataset`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -40,13 +44,13 @@ const App = () => {
       setHistoricalData(historicalDataResult.data);
       
       // Load and initialize the ML model
-      const modelResponse = await fetch('/api/load-model', {
+      const modelResponse = await fetch(`${BACKEND_URL}/api/load-model`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model_path: 'your_model.pkl', // Replace with actual model path
+          model_path: 'supply_chain_model.pkl', // Updated to match your backend
           model_type: 'pickle'
         })
       });
@@ -66,18 +70,51 @@ const App = () => {
       setModelStatus('error');
       console.error('Error loading data and model:', err);
       
-      // Use fallback data
-      setForecastData(generateFallbackData());
-      setHistoricalData(generateSampleHistoricalData());
+      // Try to use the original forecast endpoint as fallback
+      await loadFallbackForecast();
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Load fallback forecast using the original endpoint
+  const loadFallbackForecast = async () => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/forecast`);
+      if (response.ok) {
+        const data = await response.json();
+        
+        // Transform the data to match your component format
+        const transformedData = {
+          labels: data.labels,
+          values: data.values,
+          confidence_upper: null,
+          confidence_lower: null,
+          historical_values: null,
+          model_metrics: {
+            feature_count: data.feature_count,
+            features_used: data.features_used
+          }
+        };
+        
+        setForecastData(transformedData);
+        setModelStatus('loaded');
+        setError(null);
+      } else {
+        throw new Error('Fallback forecast failed');
+      }
+    } catch (err) {
+      console.error('Fallback forecast error:', err);
+      // Use the original fallback data generation
+      setForecastData(generateFallbackData());
+      setHistoricalData(generateSampleHistoricalData());
     }
   };
 
   // Generate forecast using your loaded ML model
   const generateForecast = async () => {
     try {
-      const response = await fetch('/api/predict', {
+      const response = await fetch(`${BACKEND_URL}/api/predict`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -87,7 +124,6 @@ const App = () => {
           start_date: modelParams.startDate,
           use_historical_data: true,
           model_params: {
-            // Add any specific parameters your model needs
             confidence_interval: 0.95,
             seasonal_adjustment: true
           }
@@ -107,7 +143,10 @@ const App = () => {
         confidence_upper: predictionResult.confidence_upper || null,
         confidence_lower: predictionResult.confidence_lower || null,
         historical_values: predictionResult.historical_values || null,
-        model_metrics: predictionResult.metrics || null
+        model_metrics: predictionResult.metrics || {
+          feature_count: predictionResult.feature_count,
+          features_used: predictionResult.features_used
+        }
       };
       
       setForecastData(transformedData);
@@ -115,14 +154,15 @@ const App = () => {
     } catch (err) {
       console.error('Error generating forecast:', err);
       setError(`Forecast generation failed: ${err.message}`);
-      setForecastData(generateFallbackData());
+      // Try fallback forecast
+      await loadFallbackForecast();
     }
   };
 
   // Get model performance metrics
   const getModelMetrics = async () => {
     try {
-      const response = await fetch('/api/model-metrics', {
+      const response = await fetch(`${BACKEND_URL}/api/model-metrics`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -139,35 +179,7 @@ const App = () => {
     return null;
   };
 
-  // Retrain model with updated parameters
-  const retrainModel = async (retrainParams = {}) => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/retrain-model', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          retrain_params: retrainParams,
-          use_latest_data: true,
-          save_model: true
-        })
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        setModelStatus('loaded');
-        await generateForecast(); // Generate new forecast with retrained model
-        return result;
-      }
-    } catch (err) {
-      console.error('Error retraining model:', err);
-      setError(`Model retraining failed: ${err.message}`);
-    } finally {
-      setLoading(false);
-    }
-  };
+ 
 
   // Generate sample historical data for fallback
   const generateSampleHistoricalData = () => {
@@ -230,8 +242,36 @@ const App = () => {
     };
   };
 
+  // Test backend connection
+  const testBackendConnection = async () => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/forecast`);
+      if (response.ok) {
+        console.log('✅ Backend connection successful');
+        return true;
+      } else {
+        console.log('❌ Backend responded with error:', response.status);
+        return false;
+      }
+    } catch (error) {
+      console.log('❌ Backend connection failed:', error.message);
+      return false;
+    }
+  };
+
   useEffect(() => {
-    loadDataAndModel();
+    // Test backend connection first, then load data
+    testBackendConnection().then(isConnected => {
+      if (isConnected) {
+        loadDataAndModel();
+      } else {
+        setError('Backend connection failed. Using fallback data.');
+        setForecastData(generateFallbackData());
+        setHistoricalData(generateSampleHistoricalData());
+        setModelStatus('error');
+        setLoading(false);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -302,7 +342,7 @@ const App = () => {
         <div className="loading-container">
           <div className="loading-spinner"></div>
           <p>Loading dataset and ML model...</p>
-          <small>Initializing model from pkl file...</small>
+          <small>Connecting to backend at {BACKEND_URL}...</small>
         </div>
       </div>
     );
@@ -344,17 +384,14 @@ const App = () => {
           <button onClick={exportHistoricalData} className="export-btn">
             📋 Export Historical
           </button>
-          {modelStatus === 'loaded' && (
-            <button onClick={() => retrainModel()} className="retrain-btn">
-              🤖 Retrain Model
-            </button>
-          )}
+          
         </div>
       </header>
 
       {error && (
         <div className="error-banner">
           <p>⚠️ {error}</p>
+          <small>Backend URL: {BACKEND_URL}</small>
         </div>
       )}
 
@@ -362,6 +399,7 @@ const App = () => {
         <section className="model-info">
           <div className="info-card">
             <h3>🤖 Model Information</h3>
+            <p><strong>Backend:</strong> {BACKEND_URL}</p>
             <p><strong>Status:</strong> {
               modelStatus === 'loaded' ? '✅ Custom ML Model Loaded' :
               modelStatus === 'loading' ? '🔄 Loading...' :
@@ -378,6 +416,7 @@ const App = () => {
                   <li>R² Score: {forecastData.model_metrics.r2_score?.toFixed(3) || 'N/A'}</li>
                   <li>MAE: {forecastData.model_metrics.mae?.toFixed(2) || 'N/A'}</li>
                   <li>MSE: {forecastData.model_metrics.mse?.toFixed(2) || 'N/A'}</li>
+                  <li>Features: {forecastData.model_metrics.feature_count || 'N/A'}</li>
                 </ul>
               </div>
             )}
@@ -417,6 +456,9 @@ const App = () => {
                 Model accuracy: {forecastData?.model_metrics?.r2_score 
                   ? `${(forecastData.model_metrics.r2_score * 100).toFixed(1)}%`
                   : 'Computing...'}
+              </li>
+              <li>
+                Features used: {forecastData?.model_metrics?.feature_count || 'N/A'}
               </li>
             </ul>
           </div>
