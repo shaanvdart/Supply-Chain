@@ -13,10 +13,8 @@ from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 import warnings
 warnings.filterwarnings('ignore')
 
-# Add root to sys path for imports
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-# Import constants (ensure DATA_PATH is imported correctly)
 from src.utils.constants import DATA_PATH, MODEL_PATH
 
 app = FastAPI(title="ML Supply Chain Forecast API", version="1.0.0")
@@ -24,19 +22,17 @@ app = FastAPI(title="ML Supply Chain Forecast API", version="1.0.0")
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allows all origins
+    allow_origins=["*"],  
     allow_credentials=True,
-    allow_methods=["*"],  # Allows all methods
-    allow_headers=["*"],  # Allows all headers
+    allow_methods=["*"],
+    allow_headers=["*"], 
 )
 
-# Global variables to store loaded data and model
 loaded_dataset = None
 loaded_model = None
 model_features = None
 historical_data = None
 
-# Pydantic models for request/response
 class LoadDatasetRequest(BaseModel):
     data_path: str = "DATA_PATH"
     format: str = "auto"
@@ -712,7 +708,7 @@ def prepare_training_data(df: pd.DataFrame, use_latest_data: bool = True):
         feature_cols = [col for col in df_features.columns if col != target_col]
         
         if use_latest_data:
-            # Use most recent 80% of data
+            
             cutoff = int(len(df_features) * 0.2)
             df_train = df_features.iloc[cutoff:]
         else:
