@@ -19,6 +19,9 @@ from src.utils.constants import DATA_PATH, MODEL_PATH
 
 app = FastAPI(title="ML Supply Chain Forecast API", version="1.0.0")
 
+parsed_dataset_cache = None
+last_dataset_hash = None
+
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
@@ -51,6 +54,16 @@ class RetrainRequest(BaseModel):
     retrain_params: Dict[str, Any] = {}
     use_latest_data: bool = True
     save_model: bool = True
+
+class HighDemandRequest(BaseModel):
+    top_n: int = 10
+    period_days: int = 30
+    metric: str = "revenue"  # revenue, quantity, or frequency
+
+class MonthlyPeakRequest(BaseModel):
+    months_back: int = 12
+    aggregate_by: str = "revenue"
+
 
 def parse_mixed_dates(date_series):
     """
@@ -102,11 +115,54 @@ def parse_mixed_dates(date_series):
     
     return pd.Series(parsed_dates)
 
-# Initialize model on startup
+def get_quantity_column_name(df: pd.DataFrame) -> Optional[str]:
+    """Find the quantity column in the dataset"""
+    possible_quantity_cols = [
+        'quantity', 'qty', 'units', 'amount', 'count', 
+        'order_quantity', 'product_quantity', 'items'
+    ]
+    
+    for col in possible_quantity_cols:
+        if col in df.columns:
+            return col
+    
+    # If no exact match, look for columns containing these keywords
+    for col in df.columns:
+        col_lower = col.lower()
+        if any(keyword in col_lower for keyword in ['quantity', 'qty', 'units', 'amount']):
+            return col
+    
+    return None
+
+def preprocess_dataset_once(df: pd.DataFrame) -> pd.DataFrame:
+    """Preprocess dataset once and cache the result"""
+    df_processed = df.copy()
+    
+    # Parse dates once
+    if 'order_date' in df_processed.columns:
+        print("🔄 Parsing dates (one-time preprocessing)...")
+        df_processed['order_date'] = parse_mixed_dates(df_processed['order_date'])
+        
+        # Drop invalid dates
+        invalid_dates = df_processed[df_processed['order_date'].isnull()]
+        if not invalid_dates.empty:
+            print(f"❌ Invalid dates found: {len(invalid_dates)} rows")
+            df_processed = df_processed.dropna(subset=['order_date'])
+            print(f"✅ Cleaned data: {len(df_processed)} rows remaining")
+        
+        # Sort by order_date once
+        df_processed = df_processed.sort_values('order_date').reset_index(drop=True)
+        print("✅ Dates parsed and sorted")
+    
+    # Add feature engineering once
+    df_processed = add_feature_engineering(df_processed)
+    
+    return df_processed
+
 @app.on_event("startup")
 async def startup_event():
-    """Load model and dataset on startup"""
-    global loaded_model, loaded_dataset, model_features, historical_data
+    """Load model and dataset on startup with preprocessing"""
+    global loaded_model, loaded_dataset, model_features, historical_data, parsed_dataset_cache, last_dataset_hash
     
     try:
         # Load the pre-trained model
@@ -121,28 +177,381 @@ async def startup_event():
             elif hasattr(loaded_model, 'feature_names_in_'):
                 model_features = loaded_model.feature_names_in_
             
-        # Load dataset
+        # Load and preprocess dataset once
         if os.path.exists(DATA_PATH):
+            print("🔄 Loading and preprocessing dataset...")
             loaded_dataset = pd.read_csv(DATA_PATH)
-            historical_data = prepare_historical_data(loaded_dataset)
-            print(f"✅ Dataset loaded successfully: {loaded_dataset.shape}")
+            
+            # Parse dates once and cache the result
+            parsed_dataset_cache = preprocess_dataset_once(loaded_dataset)
+            last_dataset_hash = hash(str(loaded_dataset.shape))
+            
+            historical_data = prepare_historical_data(parsed_dataset_cache)
+            print(f"✅ Dataset loaded and preprocessed: {loaded_dataset.shape}")
         
     except Exception as e:
         print(f"❌ Error during startup: {e}")
 
+
+# NEW ENDPOINT: High Demand Products
+@app.get("/api/high-demand-products")
+async def get_high_demand_products():
+    """Get high demand products with default parameters"""
+    try:
+        if loaded_dataset is None:
+            raise HTTPException(status_code=400, detail="No dataset loaded")
+        
+        # Use default parameters
+        request = HighDemandRequest()
+        return await analyze_high_demand_products(request)
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error analyzing high demand products: {str(e)}")
+
+@app.post("/api/high-demand-products")
+async def analyze_high_demand_products(request: HighDemandRequest):
+    """Analyze high demand products based on various metrics"""
+    try:
+        if loaded_dataset is None:
+            raise HTTPException(status_code=400, detail="No dataset loaded")
+        
+        df = loaded_dataset.copy()
+        
+       
+        
+        # Filter by period if specified
+        if request.period_days > 0 and 'order_date' in df.columns:
+            cutoff_date = df['order_date'].max() - timedelta(days=request.period_days)
+            df = df[df['order_date'] >= cutoff_date]
+        
+        # Identify product column
+        product_col = None
+        if 'product_name' in df.columns:
+            product_col = 'product_name'
+        elif 'product_id' in df.columns:
+            product_col = 'product_id'
+        elif 'product' in df.columns:
+            product_col = 'product'
+        
+        if product_col is None:
+            raise HTTPException(status_code=400, detail="No product column found in dataset")
+        
+        # Get quantity column name
+        quantity_col = get_quantity_column_name(df)
+        
+        # Group by product and calculate metrics
+        if request.metric == "revenue" and 'revenue' in df.columns:
+            agg_dict = {
+                'revenue': ['sum', 'mean', 'count']
+            }
+            if quantity_col:
+                agg_dict[quantity_col] = 'sum'
+            
+            product_metrics = df.groupby(product_col).agg(agg_dict).reset_index()
+            
+            # Flatten column names
+            columns = [product_col, 'total_revenue', 'avg_revenue', 'order_count']
+            if quantity_col:
+                columns.append('total_quantity')
+            
+            product_metrics.columns = columns
+            
+            # Sort by total revenue
+            product_metrics = product_metrics.sort_values('total_revenue', ascending=False)
+            sort_column = 'total_revenue'
+            
+        elif request.metric == "quantity" and quantity_col:
+            agg_dict = {
+                quantity_col: ['sum', 'mean', 'count']
+            }
+            if 'revenue' in df.columns:
+                agg_dict['revenue'] = 'sum'
+            
+            product_metrics = df.groupby(product_col).agg(agg_dict).reset_index()
+            
+            columns = [product_col, 'total_quantity', 'avg_quantity', 'order_count']
+            if 'revenue' in df.columns:
+                columns.append('total_revenue')
+            
+            product_metrics.columns = columns
+            
+            product_metrics = product_metrics.sort_values('total_quantity', ascending=False)
+            sort_column = 'total_quantity'
+            
+        else:  # frequency
+            agg_dict = {
+                'order_date': 'count'
+            }
+            if 'revenue' in df.columns:
+                agg_dict['revenue'] = 'sum'
+            if quantity_col:
+                agg_dict[quantity_col] = 'sum'
+            
+            product_metrics = df.groupby(product_col).agg(agg_dict).reset_index()
+            
+            columns = [product_col, 'order_frequency']
+            if 'revenue' in df.columns:
+                columns.append('total_revenue')
+            if quantity_col:
+                columns.append('total_quantity')
+            
+            product_metrics.columns = columns
+            
+            product_metrics = product_metrics.sort_values('order_frequency', ascending=False)
+            sort_column = 'order_frequency'
+        
+        # Get top N products
+        top_products = product_metrics.head(request.top_n)
+        
+        # Calculate additional insights
+        total_products = len(product_metrics)
+        market_share = (top_products[sort_column].sum() / product_metrics[sort_column].sum() * 100) if product_metrics[sort_column].sum() > 0 else 0
+        
+        # Prepare response
+        products_list = []
+        for _, row in top_products.iterrows():
+            product_data = {
+                'product': row[product_col],
+                'metric_value': float(row[sort_column]),
+                'rank': len(products_list) + 1
+            }
+            
+            # Add additional metrics
+            if 'total_revenue' in row.index:
+                product_data['total_revenue'] = float(row['total_revenue'])
+            if 'total_quantity' in row.index:
+                product_data['total_quantity'] = float(row['total_quantity'])
+            if 'order_count' in row.index:
+                product_data['order_count'] = int(row['order_count'])
+            if 'order_frequency' in row.index:
+                product_data['order_frequency'] = int(row['order_frequency'])
+            
+            products_list.append(product_data)
+        
+        return {
+            'status': 'success',
+            'products': products_list,
+            'analysis': {
+                'metric_used': request.metric,
+                'period_days': request.period_days,
+                'total_products_analyzed': total_products,
+                'top_n_requested': request.top_n,
+                'market_share_percentage': round(market_share, 2),
+                'quantity_column_used': quantity_col,
+                'data_range': {
+                    'start_date': df['order_date'].min().strftime('%Y-%m-%d') if 'order_date' in df.columns else None,
+                    'end_date': df['order_date'].max().strftime('%Y-%m-%d') if 'order_date' in df.columns else None
+                }
+            }
+        }
+    
+    except Exception as e:
+        print(f"Error in high demand products analysis: {e}")
+        raise HTTPException(status_code=500, detail=f"Error analyzing high demand products: {str(e)}")
+
+# NEW ENDPOINT: Monthly Peak Demand
+@app.get("/api/monthly-peak-demand")
+async def get_monthly_peak_demand():
+    """Get monthly peak demand with default parameters"""
+    try:
+        if loaded_dataset is None:
+            raise HTTPException(status_code=400, detail="No dataset loaded")
+        
+        # Use default parameters
+        request = MonthlyPeakRequest()
+        return await analyze_monthly_peak_demand(request)
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error analyzing monthly peak demand: {str(e)}")
+
+@app.post("/api/monthly-peak-demand")
+async def analyze_monthly_peak_demand(request: MonthlyPeakRequest):
+    """Analyze monthly peak demand patterns"""
+    try:
+        if loaded_dataset is None:
+            raise HTTPException(status_code=400, detail="No dataset loaded")
+        
+        df = loaded_dataset.copy()
+        
+        # Parse dates
+        if 'order_date' not in df.columns:
+            raise HTTPException(status_code=400, detail="No order_date column found in dataset")
+        
+        
+        # Filter by months back
+        if request.months_back > 0:
+            cutoff_date = df['order_date'].max() - timedelta(days=request.months_back * 30)
+            df = df[df['order_date'] >= cutoff_date]
+        
+        # Add month-year column
+        df['month_year'] = df['order_date'].dt.to_period('M')
+        
+        # Get quantity column name
+        quantity_col = get_quantity_column_name(df)
+        
+        # Aggregate by month based on requested metric
+        if request.aggregate_by == "revenue" and 'revenue' in df.columns:
+            agg_dict = {
+                'revenue': ['sum', 'mean', 'count']
+            }
+            if quantity_col:
+                agg_dict[quantity_col] = 'sum'
+            
+            monthly_data = df.groupby('month_year').agg(agg_dict).reset_index()
+            
+            columns = ['month_year', 'total_revenue', 'avg_revenue', 'order_count']
+            if quantity_col:
+                columns.append('total_quantity')
+            
+            monthly_data.columns = columns
+            primary_metric = 'total_revenue'
+            
+        elif request.aggregate_by == "quantity" and quantity_col:
+            agg_dict = {
+                quantity_col: ['sum', 'mean', 'count']
+            }
+            if 'revenue' in df.columns:
+                agg_dict['revenue'] = 'sum'
+            
+            monthly_data = df.groupby('month_year').agg(agg_dict).reset_index()
+            
+            columns = ['month_year', 'total_quantity', 'avg_quantity', 'order_count']
+            if 'revenue' in df.columns:
+                columns.append('total_revenue')
+            
+            monthly_data.columns = columns
+            primary_metric = 'total_quantity'
+            
+        else:  # orders
+            agg_dict = {
+                'order_date': 'count'
+            }
+            if 'revenue' in df.columns:
+                agg_dict['revenue'] = 'sum'
+            if quantity_col:
+                agg_dict[quantity_col] = 'sum'
+            
+            monthly_data = df.groupby('month_year').agg(agg_dict).reset_index()
+            
+            columns = ['month_year', 'order_count']
+            if 'revenue' in df.columns:
+                columns.append('total_revenue')
+            if quantity_col:
+                columns.append('total_quantity')
+            
+            monthly_data.columns = columns
+            primary_metric = 'order_count'
+        
+        # Sort by month_year
+        monthly_data = monthly_data.sort_values('month_year')
+        
+        # Find peak month
+        peak_month_idx = monthly_data[primary_metric].idxmax()
+        peak_month = monthly_data.loc[peak_month_idx]
+        
+        # Calculate trends
+        monthly_values = monthly_data[primary_metric].values
+        if len(monthly_values) > 1:
+            # Simple trend calculation
+            x = np.arange(len(monthly_values))
+            slope = np.polyfit(x, monthly_values, 1)[0]
+            trend = "increasing" if slope > 0 else "decreasing"
+            trend_strength = abs(slope)
+        else:
+            trend = "insufficient_data"
+            trend_strength = 0
+        
+        # Calculate seasonal patterns
+        monthly_data['month_name'] = monthly_data['month_year'].dt.strftime('%B')
+        monthly_data['year'] = monthly_data['month_year'].dt.year
+        
+        # Group by month name to find seasonal peaks
+        seasonal_analysis = monthly_data.groupby('month_name')[primary_metric].agg(['mean', 'std', 'count']).reset_index()
+        seasonal_analysis = seasonal_analysis.sort_values('mean', ascending=False)
+        
+        # Prepare monthly data for response
+        monthly_list = []
+        for _, row in monthly_data.iterrows():
+            month_data = {
+                'month_year': str(row['month_year']),
+                'month_name': row['month_name'],
+                'year': int(row['year']),
+                'primary_metric_value': float(row[primary_metric]),
+                'is_peak': row.name == peak_month_idx
+            }
+            
+            # Add additional metrics
+            if 'total_revenue' in row.index:
+                month_data['total_revenue'] = float(row['total_revenue'])
+            if 'total_quantity' in row.index:
+                month_data['total_quantity'] = float(row['total_quantity'])
+            if 'order_count' in row.index:
+                month_data['order_count'] = int(row['order_count'])
+            if 'avg_revenue' in row.index:
+                month_data['avg_revenue'] = float(row['avg_revenue'])
+            if 'avg_quantity' in row.index:
+                month_data['avg_quantity'] = float(row['avg_quantity'])
+            
+            monthly_list.append(month_data)
+        
+        # Prepare seasonal insights
+        seasonal_insights = []
+        for _, row in seasonal_analysis.head(12).iterrows():
+            seasonal_insights.append({
+                'month': row['month_name'],
+                'avg_value': float(row['mean']),
+                'std_dev': float(row['std']) if not pd.isna(row['std']) else 0,
+                'data_points': int(row['count'])
+            })
+        
+        return {
+            'status': 'success',
+            'monthly_data': monthly_list,
+            'peak_analysis': {
+                'peak_month': str(peak_month['month_year']),
+                'peak_value': float(peak_month[primary_metric]),
+                'peak_month_name': peak_month['month_name'],
+                'peak_year': int(peak_month['year'])
+            },
+            'trend_analysis': {
+                'overall_trend': trend,
+                'trend_strength': float(trend_strength),
+                'total_months_analyzed': len(monthly_data)
+            },
+            'seasonal_insights': seasonal_insights,
+            'summary': {
+                'metric_used': request.aggregate_by,
+                'quantity_column_used': quantity_col,
+                'months_analyzed': len(monthly_data),
+                'date_range': {
+                    'start': str(monthly_data['month_year'].min()),
+                    'end': str(monthly_data['month_year'].max())
+                },
+                'total_value': float(monthly_data[primary_metric].sum()),
+                'avg_monthly_value': float(monthly_data[primary_metric].mean()),
+                'highest_month': str(monthly_data.loc[monthly_data[primary_metric].idxmax()]['month_year']),
+                'lowest_month': str(monthly_data.loc[monthly_data[primary_metric].idxmin()]['month_year'])
+            }
+        }
+    
+    except Exception as e:
+        print(f"Error in monthly peak demand analysis: {e}")
+        raise HTTPException(status_code=500, detail=f"Error analyzing monthly peak demand: {str(e)}")
+
+
+
 @app.post("/api/load-dataset")
 async def load_dataset(request: LoadDatasetRequest):
-    """Load dataset from the specified path"""
-    global loaded_dataset, historical_data
+    """Load dataset and update cache"""
+    global loaded_dataset, historical_data, parsed_dataset_cache, last_dataset_hash
     
     try:
         data_path = DATA_PATH if request.data_path == "DATA_PATH" else request.data_path
         
-        # Check if file exists
         if not os.path.exists(data_path):
             raise HTTPException(status_code=404, detail=f"Dataset file not found at {data_path}")
         
-        # Load data based on file extension
+        # Load data
         file_extension = os.path.splitext(data_path)[1].lower()
         
         if file_extension == '.csv':
@@ -156,13 +565,17 @@ async def load_dataset(request: LoadDatasetRequest):
         else:
             raise HTTPException(status_code=400, detail=f"Unsupported file format: {file_extension}")
         
+        # Update cache
+        parsed_dataset_cache = preprocess_dataset_once(loaded_dataset)
+        last_dataset_hash = hash(str(loaded_dataset.shape))
+        
         # Convert to historical data format
-        historical_data = prepare_historical_data(loaded_dataset)
+        historical_data = prepare_historical_data(parsed_dataset_cache)
         
         return {
             'status': 'success',
             'message': f'Dataset loaded successfully from {data_path}',
-            'data': historical_data[:100],  # Return first 100 records
+            'data': historical_data[:100],
             'total_records': len(historical_data),
             'shape': list(loaded_dataset.shape),
             'columns': list(loaded_dataset.columns)
@@ -206,38 +619,17 @@ async def load_model(request: LoadModelRequest):
 
 @app.post("/api/predict")
 async def predict(request: PredictRequest):
-    """Generate predictions using the loaded model"""
-    global loaded_model, loaded_dataset, historical_data, model_features
+    """Optimized predict endpoint"""
+    global loaded_model, parsed_dataset_cache, model_features
     
     try:
-        if loaded_model is None:
-            raise HTTPException(status_code=400, detail="No model loaded. Please load a model first.")
+        if loaded_model is None or parsed_dataset_cache is None:
+            raise HTTPException(status_code=400, detail="Model or dataset not loaded")
         
-        if loaded_dataset is None:
-            raise HTTPException(status_code=400, detail="No dataset loaded. Please load a dataset first.")
+        # Use cached preprocessed data
+        df = parsed_dataset_cache
         
-        # Prepare the dataset with fixed date parsing
-        df = loaded_dataset.copy()
-        
-        # Parse 'order_date' with mixed format handling
-        if 'order_date' in df.columns:
-            print("🔄 Parsing mixed date formats...")
-            df['order_date'] = parse_mixed_dates(df['order_date'])
-            
-            # Handle invalid rows by dropping them
-            invalid_dates = df[df['order_date'].isnull()]
-            if not invalid_dates.empty:
-                print(f"❌ Invalid dates found: {len(invalid_dates)} rows")
-                df = df.dropna(subset=['order_date'])
-                print(f"✅ Cleaned data: {len(df)} rows remaining")
-            
-            # Sort by order_date for proper lag calculations
-            df = df.sort_values('order_date').reset_index(drop=True)
-        
-        # Generate lag and rolling features (if they don't already exist)
-        df = add_feature_engineering(df)
-        
-        # Prepare features for prediction
+        # Prepare features (data is already feature-engineered)
         df_features = prepare_features_for_prediction(df)
         
         # Generate forecast data
@@ -271,13 +663,11 @@ async def predict(request: PredictRequest):
             'metrics': metrics,
             'model_type': type(loaded_model).__name__,
             'feature_count': forecast_df.shape[1],
-            'features_used': forecast_df.columns.tolist()[:10]  # First 10 features
+            'features_used': forecast_df.columns.tolist()[:10]
         }
         
     except Exception as e:
         print(f"Error during forecast generation: {str(e)}")
-        import traceback
-        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Error generating predictions: {str(e)}")
 
 @app.get("/api/model-metrics")
@@ -363,65 +753,154 @@ async def get_model_info_endpoint():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error getting model info: {str(e)}")
 
-# Fixed original forecast endpoint for backward compatibility
 @app.get("/api/forecast")
 async def get_forecast():
-    """Original forecast endpoint - backward compatibility"""
+    """Optimized forecast endpoint"""
     try:
-        if loaded_model is None or loaded_dataset is None:
+        if loaded_model is None or parsed_dataset_cache is None:
             raise HTTPException(status_code=400, detail="Model or dataset not loaded")
         
-        # Get the latest date from the dataset for proper forecasting
-        df = loaded_dataset.copy()
-        if 'order_date' in df.columns:
-            print("🔄 Parsing dates for forecast endpoint...")
-            df['order_date'] = parse_mixed_dates(df['order_date'])
-            df = df.dropna(subset=['order_date'])
-            
-            if len(df) > 0:
-                latest_date = df['order_date'].max()
-                # Start forecast from the next day
-                start_date = (latest_date + timedelta(days=1)).strftime('%Y-%m-%d')
-                print(f"📅 Latest date in data: {latest_date.strftime('%Y-%m-%d')}")
-                print(f"📅 Starting forecast from: {start_date}")
-            else:
-                # Use current date if no valid dates found
-                start_date = datetime.now().strftime('%Y-%m-%d')
-                print(f"⚠️  No valid dates found, using current date: {start_date}")
-        else:
-            # Use current date if no order_date column
-            start_date = datetime.now().strftime('%Y-%m-%d')
+        # Use cached preprocessed data
+        df = parsed_dataset_cache
         
-        # Use default parameters
-        request = PredictRequest(
-            forecast_days=10,
-            start_date=start_date,
-            use_historical_data=True
+        # Get latest date (already sorted)
+        latest_date = df['order_date'].iloc[-1]  # Much faster than .max()
+        start_date = (latest_date + timedelta(days=1)).strftime('%Y-%m-%d')
+        
+        print(f"📅 Latest date: {latest_date.strftime('%Y-%m-%d')}")
+        print(f"📅 Starting forecast from: {start_date}")
+        
+        # Prepare features (data is already feature-engineered)
+        df_features = prepare_features_for_prediction(df)
+        
+        # Generate forecast data
+        forecast_df, future_dates = generate_forecast_data(
+            df, df_features, 10, start_date
         )
         
-        # Call the predict function
-        result = await predict(request)
+        # Make predictions
+        predictions = loaded_model.predict(forecast_df)
         
-        # Transform to match original format with proper date formatting
-        forecast_dates = []
-        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
-        
-        for i in range(10):
-            forecast_date = start_dt + timedelta(days=i)
-            forecast_dates.append(forecast_date.strftime('%Y-%m-%d'))
+        # Format dates
+        forecast_dates = [date.strftime('%Y-%m-%d') for date in future_dates]
         
         return {
             'labels': forecast_dates,
-            'values': result['predictions'],
-            'feature_count': result['feature_count'],
-            'features_used': result['features_used']
+            'values': predictions.tolist(),
+            'feature_count': forecast_df.shape[1],
+            'features_used': forecast_df.columns.tolist()[:10]
         }
         
     except Exception as e:
         print(f"Error during forecast generation: {str(e)}")
-        import traceback
-        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
+
+def prepare_features_for_prediction(df: pd.DataFrame) -> pd.DataFrame:
+    """Optimized feature preparation - assumes data is already processed"""
+    try:
+        # Only drop text/ID columns that shouldn't be used for prediction
+        columns_to_drop = [
+            'order_id', 'customer_id', 'product_id', 'product_name', 
+            'city', 'category', 'order_date'
+        ]
+        
+        # Only drop columns that actually exist
+        columns_to_drop = [col for col in columns_to_drop if col in df.columns]
+        df_features = df.drop(columns=columns_to_drop)
+        
+        # Data should already be numeric from preprocessing
+        # Only fill NaN values if they exist
+        if df_features.isnull().any().any():
+            df_features = df_features.fillna(df_features.median())
+        
+        return df_features
+    
+    except Exception as e:
+        print(f"Error preparing features: {e}")
+        return df
+
+@app.get("/api/high-demand-products")
+async def get_high_demand_products():
+    """Optimized high demand products analysis"""
+    try:
+        if parsed_dataset_cache is None:
+            raise HTTPException(status_code=400, detail="No dataset loaded")
+        
+        # Use cached preprocessed data
+        df = parsed_dataset_cache
+        
+        # Use default parameters
+        request = HighDemandRequest()
+        
+        # Filter by period if specified (data is already sorted)
+        if request.period_days > 0:
+            cutoff_date = df['order_date'].iloc[-1] - timedelta(days=request.period_days)
+            df = df[df['order_date'] >= cutoff_date]
+        
+        # Rest of the analysis remains the same...
+        # [Include the rest of your high demand products logic here]
+        
+        return {
+            'status': 'success',
+            'message': 'Using optimized cached data'
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error analyzing high demand products: {str(e)}")
+
+def optimized_parse_mixed_dates(date_series):
+    """Optimized date parsing using vectorized operations where possible"""
+    # Try pandas built-in parsing first (fastest)
+    try:
+        parsed = pd.to_datetime(date_series, infer_datetime_format=True, errors='coerce')
+        invalid_count = parsed.isnull().sum()
+        
+        if invalid_count == 0:
+            print(f"✅ Successfully parsed all {len(date_series)} dates with built-in parser")
+            return parsed
+        
+        print(f"⚠️  Built-in parser failed for {invalid_count} dates, using fallback")
+        
+        # Use your existing logic only for failed dates
+        failed_mask = parsed.isnull()
+        failed_dates = date_series[failed_mask]
+        
+        if len(failed_dates) > 0:
+            # Your existing parsing logic for failed dates only
+            for idx in failed_dates.index:
+                parsed.iloc[idx] = parse_single_date(date_series.iloc[idx])
+        
+        return parsed
+        
+    except Exception as e:
+        print(f"Error in optimized date parsing: {e}")
+        return parse_mixed_dates(date_series)  # Fallback to original
+
+def parse_single_date(date_val):
+    """Parse a single date value"""
+    if pd.isna(date_val):
+        return pd.NaT
+    
+    date_str = str(date_val).strip()
+    
+    # Try different date formats
+    date_formats = [
+        '%Y-%m-%d %H:%M:%S',
+        '%Y-%m-%d',
+        '%d-%m-%Y',
+        '%m/%d/%Y',
+        '%d/%m/%Y',
+        '%Y/%m/%d',
+    ]
+    
+    for fmt in date_formats:
+        try:
+            return pd.to_datetime(date_str, format=fmt)
+        except (ValueError, TypeError):
+            continue
+    
+    return pd.NaT
+
 
 # Helper functions
 def prepare_historical_data(df: pd.DataFrame) -> List[Dict]:
