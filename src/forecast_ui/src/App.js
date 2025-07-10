@@ -83,11 +83,11 @@ const ForecastChart = ({ data, highDemandData, monthlyPeakData }) => {
   };
 
   const highDemandChartData = highDemandData && {
-    labels: highDemandData.products,
+    labels: highDemandData.products ? highDemandData.products.map(p => p.product) : [],
     datasets: [
       {
         label: 'High Demand Products',
-        data: highDemandData.demand,
+        data: highDemandData.products ? highDemandData.products.map(p => p.metric_value) : [],
         backgroundColor: [
           'rgba(255, 99, 132, 0.8)',
           'rgba(54, 162, 235, 0.8)',
@@ -279,7 +279,7 @@ const ForecastChart = ({ data, highDemandData, monthlyPeakData }) => {
         </div>
       </div>
 
-      {highDemandChartData && (
+      {highDemandChartData && highDemandData.products && highDemandData.products.length > 0 && (
         <div className="chart-wrapper">
           <h2>High Demand Products</h2>
           <div style={{ height: '400px', marginBottom: '20px' }}>
@@ -331,7 +331,6 @@ const StatsDashboard = ({ forecastData, historicalData, modelMetrics }) => {
   const avgDailyRevenue = totalRevenue / forecastData.values.length;
   const maxRevenue = Math.max(...forecastData.values);
   const minRevenue = Math.min(...forecastData.values);
-  const historicalAvg = historicalData ? historicalData.reduce((sum, item) => sum + item.value, 0) / historicalData.length : 0;
 
   return (
     <div className="stats-dashboard">
@@ -342,14 +341,6 @@ const StatsDashboard = ({ forecastData, historicalData, modelMetrics }) => {
       <div className="stat-card">
         <h3>Average Daily Revenue</h3>
         <p className="stat-value">${Math.round(avgDailyRevenue).toLocaleString()}</p>
-      </div>
-      <div className="stat-card">
-        <h3>Peak Revenue Day</h3>
-        <p className="stat-value">${maxRevenue.toLocaleString()}</p>
-      </div>
-      <div className="stat-card">
-        <h3>Historical Average</h3>
-        <p className="stat-value">${Math.round(historicalAvg).toLocaleString()}</p>
       </div>
     </div>
   );
@@ -370,31 +361,6 @@ const App = () => {
 
   const BACKEND_URL = 'http://localhost:8000';
 
-  // Generate mock high demand products data
-  const generateHighDemandData = () => {
-    const products = [
-      'Wireless Headphones',
-      'Smartphone Cases',
-      'Laptop Chargers',
-      'Bluetooth Speakers',
-      'USB Cables',
-      'Power Banks',
-      'Screen Protectors',
-      'Keyboards',
-      'Mouse Pads',
-      'Webcams'
-    ];
-    
-    const demand = products.map(() => 
-      Math.floor(Math.random() * 500) + 100
-    );
-
-    return {
-      products,
-      demand
-    };
-  };
-
   // Generate mock monthly peak data
   const generateMonthlyPeakData = () => {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -406,34 +372,6 @@ const App = () => {
       months,
       peak_demand
     };
-  };
-
-  // Generate sample historical data
-  const generateSampleHistoricalData = () => {
-    const data = [];
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - 90);
-    
-    for (let i = 0; i < 90; i++) {
-      const date = new Date(startDate);
-      date.setDate(startDate.getDate() + i);
-      
-      const seasonalTrend = Math.sin(i / 15) * 800;
-      const weeklyPattern = Math.sin(i / 7) * 400;
-      const randomVariation = (Math.random() - 0.5) * 1200;
-      const baseValue = 2000 + (i * 8);
-      const volatility = Math.sin(i / 3) * 500;
-      
-      data.push({
-        date: date.toISOString().split('T')[0],
-        value: Math.max(800, baseValue + seasonalTrend + weeklyPattern + randomVariation + volatility),
-        product_demand: Math.max(50, 200 + Math.sin(i / 10) * 100 + (Math.random() - 0.5) * 150),
-        inventory_level: Math.max(100, 500 + Math.cos(i / 8) * 200 + (Math.random() - 0.5) * 300),
-        supply_chain_score: Math.max(0.1, 0.8 + Math.sin(i / 12) * 0.2 + (Math.random() - 0.5) * 0.3)
-      });
-    }
-    
-    return data;
   };
 
   // Generate fallback forecast data
@@ -488,49 +426,146 @@ const App = () => {
     };
   };
 
-  // Load data and model from backend
-  const loadDataAndModel = async () => {
+  // Format date for display
+  const formatDateForDisplay = (dateString) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric' 
+    });
+  };
+
+  // Load data from backend
+  const loadDataFromBackend = async () => {
     setLoading(true);
     setError(null);
     
     try {
-      // Try to fetch from backend first
-      const response = await fetch(`${BACKEND_URL}/api/forecast`);
+      console.log('Attempting to connect to backend...');
       
-      if (response.ok) {
-        const data = await response.json();
-        const transformedData = {
-          labels: data.labels,
-          values: data.values,
-          confidence_upper: data.confidence_upper || null,
-          confidence_lower: data.confidence_lower || null,
-          model_metrics: {
-            feature_count: data.feature_count,
-            features_used: data.features_used
-          }
-        };
-        setForecastData(transformedData);
-        setModelStatus('loaded');
-      } else {
-        throw new Error('Backend not available');
+      // First check if backend is healthy
+      const healthResponse = await fetch(`${BACKEND_URL}/api/health`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+      
+      if (!healthResponse.ok) {
+        throw new Error('Backend health check failed');
       }
+      
+      const healthData = await healthResponse.json();
+      console.log('Backend health check:', healthData);
+      
+      // Load dataset first
+      const datasetResponse = await fetch(`${BACKEND_URL}/api/load-dataset`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          data_path: "DATA_PATH",
+          format: "auto"
+        })
+      });
+      
+      if (!datasetResponse.ok) {
+        throw new Error('Failed to load dataset');
+      }
+      
+      const datasetData = await datasetResponse.json();
+      console.log('Dataset loaded:', datasetData);
+      
+      // Set historical data from dataset response
+      if (datasetData.data && datasetData.data.length > 0) {
+        setHistoricalData(datasetData.data);
+      }
+      
+      // Get forecast data
+      const forecastResponse = await fetch(`${BACKEND_URL}/api/forecast`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+      
+      if (!forecastResponse.ok) {
+        throw new Error('Failed to get forecast data');
+      }
+      
+      const forecastData = await forecastResponse.json();
+      console.log('Forecast data received:', forecastData);
+      
+      // Transform backend data to match frontend expectations
+      const transformedForecastData = {
+        labels: forecastData.labels.map(formatDateForDisplay),
+        values: forecastData.values,
+        confidence_upper: forecastData.confidence_upper || null,
+        confidence_lower: forecastData.confidence_lower || null,
+        model_metrics: {
+          feature_count: forecastData.feature_count || 0,
+          features_used: forecastData.features_used || []
+        }
+      };
+      
+      setForecastData(transformedForecastData);
+      
+      // Get high demand products
+      try {
+        const highDemandResponse = await fetch(`${BACKEND_URL}/api/high-demand-products`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+        
+        if (highDemandResponse.ok) {
+          const highDemandData = await highDemandResponse.json();
+          console.log('High demand data received:', highDemandData);
+          setHighDemandData(highDemandData);
+        }
+      } catch (err) {
+        console.log('High demand products not available:', err.message);
+      }
+      
+      setModelStatus('loaded');
+      console.log('✅ Successfully loaded data from backend');
+      
     } catch (err) {
-      console.log('Using fallback data:', err.message);
-      setError('Backend connection failed. Using mock data for demonstration.');
+      console.error('Backend connection error:', err);
+      setError(`Backend connection failed: ${err.message}. Using fallback data.`);
+      
+      // Use fallback data
       setForecastData(generateFallbackData());
       setModelStatus('fallback');
+      
+      // Generate sample historical data
+      const historicalSample = [];
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - 30);
+      
+      for (let i = 0; i < 30; i++) {
+        const date = new Date(startDate);
+        date.setDate(startDate.getDate() + i);
+        
+        historicalSample.push({
+          date: date.toISOString().split('T')[0],
+          value: Math.max(1000, 2000 + Math.sin(i / 5) * 500 + (Math.random() - 0.5) * 800)
+        });
+      }
+      
+      setHistoricalData(historicalSample);
     }
     
-    // Generate additional data (these would normally come from your backend)
-    setHistoricalData(generateSampleHistoricalData());
-    setHighDemandData(generateHighDemandData());
+    // Generate monthly peak data (this would also come from backend in real implementation)
     setMonthlyPeakData(generateMonthlyPeakData());
     
     setLoading(false);
   };
 
   const refreshData = () => {
-    loadDataAndModel();
+    loadDataFromBackend();
   };
 
   const updateModelParams = (newParams) => {
@@ -560,12 +595,12 @@ const App = () => {
   };
 
   useEffect(() => {
-    loadDataAndModel();
+    loadDataFromBackend();
   }, []);
 
   useEffect(() => {
     if (modelStatus === 'loaded') {
-      loadDataAndModel();
+      loadDataFromBackend();
     }
   }, [modelParams]);
 
@@ -633,7 +668,7 @@ const App = () => {
             <p><strong>Status:</strong> {
               modelStatus === 'loaded' ? '✅ Backend Connected' :
               modelStatus === 'loading' ? '🔄 Loading...' :
-              '📊 Using Mock Data'
+              '📊 Using Fallback Data'
             }</p>
             <p><strong>Data Points:</strong> {historicalData?.length || 0} historical records</p>
             <p><strong>Forecast Period:</strong> {modelParams.days} days</p>
@@ -659,14 +694,12 @@ const App = () => {
             <ul>
               <li>Peak demand day: {forecastData?.values ? `Day ${forecastData.values.indexOf(Math.max(...forecastData.values)) + 1}` : 'Calculating...'}</li>
               <li>Average daily revenue: ${forecastData?.values ? Math.round(forecastData.values.reduce((sum, val) => sum + val, 0) / forecastData.values.length).toLocaleString() : 'Calculating...'}</li>
-              <li>Top performing product: {highDemandData?.products ? highDemandData.products[highDemandData.demand.indexOf(Math.max(...highDemandData.demand))] : 'Analyzing...'}</li>
+              <li>Top performing product: {highDemandData?.products && highDemandData.products.length > 0 ? highDemandData.products[0].product : 'Analyzing...'}</li>
               <li>Highest demand month: {monthlyPeakData?.months ? monthlyPeakData.months[monthlyPeakData.peak_demand.indexOf(Math.max(...monthlyPeakData.peak_demand))] : 'Analyzing...'}</li>
             </ul>
           </div>
         </section>
       </main>
-
-      
     </div>
   );
 };
