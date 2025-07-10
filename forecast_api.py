@@ -31,10 +31,9 @@ app.add_middleware(
     allow_headers=["*"], 
 )
 
-loaded_dataset = None
-loaded_model = None
-model_features = None
-historical_data = None
+loaded_dataset = joblib.load(DATA_PATH)
+loaded_model = joblib.load(MODEL_PATH)
+
 
 class LoadDatasetRequest(BaseModel):
     data_path: str = "DATA_PATH"
