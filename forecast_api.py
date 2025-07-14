@@ -9,6 +9,12 @@ import sys
 import os
 from typing import Optional, Dict, Any, List
 from pydantic import BaseModel
+from typing import Dict, Any, Optional
+
+class ScenarioForecastRequest(BaseModel):
+    scenario: Dict[str, Any]
+    days: int = 30
+    start_date: Optional[str] = None  # 'YYYY-MM-DD'
 from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 import warnings
 warnings.filterwarnings('ignore')
@@ -22,6 +28,11 @@ app = FastAPI(title="ML Supply Chain Forecast API", version="1.0.0")
 parsed_dataset_cache = None
 last_dataset_hash = None
 
+# Health check endpoint for frontend
+@app.get("/api/health")
+async def health_check():
+    return {"status": "ok", "message": "Backend is healthy"}
+
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
@@ -31,8 +42,15 @@ app.add_middleware(
     allow_headers=["*"], 
 )
 
-loaded_dataset = joblib.load(DATA_PATH)
-loaded_model = joblib.load(MODEL_PATH)
+import pandas as pd
+
+# Load dataset as CSV
+loaded_dataset = pd.read_csv(DATA_PATH)
+
+# Load model as pickle
+import os
+model_file = os.path.join(MODEL_PATH, "supply_chain_model.pkl")
+loaded_model = joblib.load(model_file)
 
 
 class LoadDatasetRequest(BaseModel):
@@ -347,6 +365,65 @@ async def analyze_high_demand_products(request: HighDemandRequest):
     except Exception as e:
         print(f"Error in high demand products analysis: {e}")
         raise HTTPException(status_code=500, detail=f"Error analyzing high demand products: {str(e)}")
+
+# NEW ENDPOINT: Scenario Forecast
+
+@app.get("/api/model-explain")
+async def model_explain():
+    """
+    Returns feature importances for the current LightGBM model.
+    """
+    global loaded_model
+    try:
+        if loaded_model is None:
+            raise HTTPException(status_code=400, detail="Model not loaded")
+        from src.models.forecast import get_feature_importances
+        importances = get_feature_importances(loaded_model)
+        return {"importances": importances}
+    except Exception as e:
+        print(f"Error in model explainability endpoint: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error in model explainability: {str(e)}")
+
+@app.post("/api/scenario-forecast")
+async def scenario_forecast(request: ScenarioForecastRequest):
+    """
+    Generate a scenario-adjusted forecast using the loaded LightGBM model.
+    """
+    global loaded_model, parsed_dataset_cache, model_features
+    try:
+        if loaded_model is None or parsed_dataset_cache is None:
+            raise HTTPException(status_code=400, detail="Model or dataset not loaded")
+
+        # Use cached preprocessed data
+        df = parsed_dataset_cache
+        df_features = prepare_features_for_prediction(df)
+
+        # Generate forecast data for requested days and start_date
+        forecast_days = request.days
+        # Default to the next day after the latest date in the dataset
+        if request.start_date:
+            start_date = request.start_date
+        else:
+            latest_date = df['order_date'].iloc[-1]
+            start_date = (latest_date + timedelta(days=1)).strftime('%Y-%m-%d')
+        forecast_df, future_dates = generate_forecast_data(df, df_features, forecast_days, start_date)
+
+        # Apply scenario using the utility function
+        from src.models.forecast import simulate_scenario_forecast
+        scenario_preds = simulate_scenario_forecast(loaded_model, forecast_df, request.scenario)
+
+        forecast_dates = [date.strftime('%Y-%m-%d') for date in future_dates]
+
+        return {
+            'labels': forecast_dates,
+            'values': scenario_preds.tolist(),
+            'feature_count': forecast_df.shape[1],
+            'features_used': forecast_df.columns.tolist()[:10],
+            'scenario_applied': request.scenario
+        }
+    except Exception as e:
+        print(f"Error during scenario forecast: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error during scenario forecast: {str(e)}")
 
 # NEW ENDPOINT: Monthly Peak Demand
 @app.get("/api/monthly-peak-demand")
@@ -670,25 +747,15 @@ async def predict(request: PredictRequest):
         raise HTTPException(status_code=500, detail=f"Error generating predictions: {str(e)}")
 
 @app.get("/api/model-metrics")
-async def get_model_metrics():
-    """Get model performance metrics"""
-    try:
-        if loaded_model is None or historical_data is None:
-            raise HTTPException(status_code=400, detail="Model or historical data not available")
-        
-        # Calculate comprehensive metrics
-        metrics = calculate_comprehensive_metrics()
-        
-        return {
-            'status': 'success',
-            'metrics': metrics
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error calculating metrics: {str(e)}")
-
-@app.post("/api/retrain-model")
 async def retrain_model(request: RetrainRequest):
+    import logging
+    from datetime import datetime
+    import os
+    retrain_log_path = os.path.join("logs", "retrain_events.log")
+    def log_retrain_event(model_version=None):
+        os.makedirs("logs", exist_ok=True)
+        with open(retrain_log_path, "a") as f:
+            f.write(f"Retrain event: {datetime.now().isoformat()} | Version: {model_version or 'N/A'}\n")
     """Retrain the model with updated parameters"""
     global loaded_model, loaded_dataset
     
