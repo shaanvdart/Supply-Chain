@@ -14,7 +14,6 @@ import {
 } from 'chart.js';
 
 import './App.css';
-import ScenarioPanel from './components/ScenarioPanel';
 
 ChartJS.register(
   CategoryScale,
@@ -28,7 +27,7 @@ ChartJS.register(
   Legend
 );
 
-const ForecastChart = ({ data, highDemandData, monthlyPeakData }) => {
+const ForecastChart = ({ data}) => {
   if (!data || !data.labels || !data.values || data.labels.length === 0) {
     return (
       <div className="chart-container">
@@ -39,14 +38,8 @@ const ForecastChart = ({ data, highDemandData, monthlyPeakData }) => {
   }
 
   const maxIndex = data.values.indexOf(Math.max(...data.values));
-  const minIndex = data.values.indexOf(Math.min(...data.values));
   const pointBackgroundColors = data.values.map((_, i) =>
-    i === maxIndex ? 'rgba(255, 99, 132, 1)' :
-    i === minIndex ? 'rgba(255, 205, 86, 1)' :
-    'rgba(75,192,192,1)'
-  );
-  const pointRadius = data.values.map((_, i) =>
-    i === maxIndex || i === minIndex ? 7 : 4
+    i === maxIndex ? 'rgba(255, 99, 132, 1)' : 'rgba(75,192,192,1)'
   );
 
   const forecastChartData = {
@@ -60,7 +53,7 @@ const ForecastChart = ({ data, highDemandData, monthlyPeakData }) => {
         fill: 'origin',
         tension: 0.4,
         pointBackgroundColor: pointBackgroundColors,
-        pointRadius: pointRadius,
+        pointRadius: 4,
       },
       ...(data.confidence_upper && data.confidence_lower
         ? [
@@ -86,56 +79,6 @@ const ForecastChart = ({ data, highDemandData, monthlyPeakData }) => {
             },
           ]
         : []),
-    ],
-  };
-
-  const highDemandChartData = highDemandData && {
-    labels: highDemandData.products ? highDemandData.products.map(p => p.product) : [],
-    datasets: [
-      {
-        label: 'High Demand Products',
-        data: highDemandData.products ? highDemandData.products.map(p => p.metric_value) : [],
-        backgroundColor: [
-          'rgba(255, 99, 132, 0.8)',
-          'rgba(54, 162, 235, 0.8)',
-          'rgba(255, 205, 86, 0.8)',
-          'rgba(75, 192, 192, 0.8)',
-          'rgba(153, 102, 255, 0.8)',
-          'rgba(255, 159, 64, 0.8)',
-          'rgba(199, 199, 199, 0.8)',
-          'rgba(83, 102, 255, 0.8)',
-          'rgba(255, 99, 255, 0.8)',
-          'rgba(99, 255, 132, 0.8)',
-        ],
-        borderColor: [
-          'rgba(255, 99, 132, 1)',
-          'rgba(54, 162, 235, 1)',
-          'rgba(255, 205, 86, 1)',
-          'rgba(75, 192, 192, 1)',
-          'rgba(153, 102, 255, 1)',
-          'rgba(255, 159, 64, 1)',
-          'rgba(199, 199, 199, 1)',
-          'rgba(83, 102, 255, 1)',
-          'rgba(255, 99, 255, 1)',
-          'rgba(99, 255, 132, 1)',
-        ],
-        borderWidth: 2,
-      },
-    ],
-  };
-
-  const monthlyPeakChartData = monthlyPeakData && {
-    labels: monthlyPeakData.months,
-    datasets: [
-      {
-        label: 'Monthly Peak Demand',
-        data: monthlyPeakData.peak_demand,
-        backgroundColor: 'rgba(75, 192, 192, 0.6)',
-        borderColor: 'rgba(75, 192, 192, 1)',
-        borderWidth: 2,
-        fill: true,
-        tension: 0.4,
-      },
     ],
   };
 
@@ -285,48 +228,6 @@ const ForecastChart = ({ data, highDemandData, monthlyPeakData }) => {
           />
         </div>
       </div>
-
-      {highDemandChartData && highDemandData.products && highDemandData.products.length > 0 && (
-        <div className="chart-wrapper">
-          <h2>High Demand Products</h2>
-          <div style={{ height: '400px', marginBottom: '20px' }}>
-            <Bar 
-              data={highDemandChartData} 
-              options={{
-                ...barOptions,
-                plugins: {
-                  ...barOptions.plugins,
-                  title: {
-                    ...barOptions.plugins.title,
-                    text: 'Top 10 High Demand Products'
-                  }
-                }
-              }} 
-            />
-          </div>
-        </div>
-      )}
-
-      {monthlyPeakChartData && (
-        <div className="chart-wrapper">
-          <h2>Monthly Peak Demand</h2>
-          <div style={{ height: '400px', marginBottom: '20px' }}>
-            <Line 
-              data={monthlyPeakChartData} 
-              options={{
-                ...monthlyOptions,
-                plugins: {
-                  ...monthlyOptions.plugins,
-                  title: {
-                    ...monthlyOptions.plugins.title,
-                    text: 'Monthly Peak Product Demand'
-                  }
-                }
-              }} 
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 };
@@ -352,16 +253,763 @@ const StatsDashboard = ({ forecastData, historicalData, modelMetrics }) => {
     </div>
   );
 };
+// 1. Forecast vs Actual Line Chart Component
+const ForecastVsActualChart = ({ backendUrl }) => {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [params, setParams] = useState({
+    forecast_days: 30,
+    start_date: new Date().toISOString().split('T')[0]
+  });
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${backendUrl}/api/forecast-vs-actual?` + 
+        new URLSearchParams(params));
+      const result = await response.json();
+      setData(result);
+    } catch (error) {
+      console.error('Error fetching forecast vs actual:', error);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [params]);
+
+  if (loading) return <div className="loading-spinner">Loading forecast vs actual...</div>;
+  if (!data) return <div>No data available</div>;
+
+  const chartData = {
+    labels: data.dates,
+    datasets: [
+      {
+        label: 'Historical Actual',
+        data: data.historical_actual,
+        borderColor: 'rgba(34, 197, 94, 1)',
+        backgroundColor: 'rgba(34, 197, 94, 0.1)',
+        fill: false,
+        tension: 0.4,
+        pointRadius: 3,
+      },
+      {
+        label: 'Forecast',
+        data: data.forecast_values,
+        borderColor: 'rgba(59, 130, 246, 1)',
+        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+        fill: false,
+        tension: 0.4,
+        pointRadius: 3,
+        borderDash: [5, 5],
+      },
+      {
+        label: 'Upper Confidence',
+        data: data.confidence_upper,
+        borderColor: 'rgba(239, 68, 68, 0.5)',
+        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+        fill: false,
+        pointRadius: 0,
+        borderDash: [2, 2],
+      },
+      {
+        label: 'Lower Confidence',
+        data: data.confidence_lower,
+        borderColor: 'rgba(239, 68, 68, 0.5)',
+        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+        fill: false,
+        pointRadius: 0,
+        borderDash: [2, 2],
+      }
+    ]
+  };
+
+  const options = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      title: {
+        display: true,
+        text: 'Forecast vs Actual Demand',
+        font: { size: 16, weight: 'bold' }
+      },
+      legend: {
+        position: 'top',
+      },
+      annotation: {
+        annotations: {
+          ...(data.peak_demand && {
+            peak: {
+              type: 'point',
+              xValue: data.peak_demand.date,
+              yValue: data.peak_demand.value,
+              backgroundColor: 'rgba(255, 99, 132, 0.8)',
+              borderColor: 'rgba(255, 99, 132, 1)',
+              radius: 8,
+              label: {
+                content: `Peak: ${data.peak_demand.value}`,
+                enabled: true,
+                position: 'top'
+              }
+            }
+          }),
+          ...(data.low_demand && {
+            low: {
+              type: 'point',
+              xValue: data.low_demand.date,
+              yValue: data.low_demand.value,
+              backgroundColor: 'rgba(54, 162, 235, 0.8)',
+              borderColor: 'rgba(54, 162, 235, 1)',
+              radius: 8,
+              label: {
+                content: `Low: ${data.low_demand.value}`,
+                enabled: true,
+                position: 'bottom'
+              }
+            }
+          })
+        }
+      }
+    },
+    scales: {
+      y: {
+        beginAtZero: true,
+        title: {
+          display: true,
+          text: 'Demand'
+        }
+      },
+      x: {
+        title: {
+          display: true,
+          text: 'Date'
+        }
+      }
+    }
+  };
+
+  return (
+    <div className="chart-wrapper">
+      <div className="chart-controls">
+        <div className="control-group">
+          <label>Forecast Days:</label>
+          <input 
+            type="number" 
+            value={params.forecast_days}
+            onChange={(e) => setParams({...params, forecast_days: parseInt(e.target.value)})}
+            min="1" max="365"
+            className="control-input"
+          />
+        </div>
+        <div className="control-group">
+          <label>Start Date:</label>
+          <input 
+            type="date" 
+            value={params.start_date}
+            onChange={(e) => setParams({...params, start_date: e.target.value})}
+            className="control-input"
+          />
+        </div>
+        <button onClick={fetchData} className="refresh-btn">Refresh</button>
+      </div>
+      <div style={{ height: '400px' }}>
+        <Line data={chartData} options={options} />
+      </div>
+    </div>
+  );
+};
+
+// 2. Forecast by Category Bar Chart Component
+const ForecastByCategoryChart = ({ backendUrl }) => {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [params, setParams] = useState({
+    category_type: 'product',
+    forecast_days: 30,
+    limit: 20
+  });
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${backendUrl}/api/forecast-by-category?` + 
+        new URLSearchParams(params));
+      const result = await response.json();
+      setData(result);
+    } catch (error) {
+      console.error('Error fetching forecast by category:', error);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [params]);
+
+  if (loading) return <div className="loading-spinner">Loading category forecast...</div>;
+  if (!data) return <div>No data available</div>;
+
+  const chartData = {
+    labels: data.categories,
+    datasets: [
+      {
+        label: 'Total Forecast',
+        data: data.total_forecast,
+        backgroundColor: 'rgba(59, 130, 246, 0.7)',
+        borderColor: 'rgba(59, 130, 246, 1)',
+        borderWidth: 1,
+      },
+      {
+        label: 'Historical Average',
+        data: data.historical_average,
+        backgroundColor: 'rgba(34, 197, 94, 0.7)',
+        borderColor: 'rgba(34, 197, 94, 1)',
+        borderWidth: 1,
+      }
+    ]
+  };
+
+  const options = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      title: {
+        display: true,
+        text: `Forecast by ${params.category_type.charAt(0).toUpperCase() + params.category_type.slice(1)}`,
+        font: { size: 16, weight: 'bold' }
+      },
+      legend: {
+        position: 'top',
+      }
+    },
+    scales: {
+      y: {
+        beginAtZero: true,
+        title: {
+          display: true,
+          text: 'Demand'
+        }
+      },
+      x: {
+        title: {
+          display: true,
+          text: params.category_type.charAt(0).toUpperCase() + params.category_type.slice(1)
+        }
+      }
+    }
+  };
+
+  return (
+    <div className="chart-wrapper">
+      <div className="chart-controls">
+        <div className="control-group">
+          <label>Category Type:</label>
+          <select 
+            value={params.category_type}
+            onChange={(e) => setParams({...params, category_type: e.target.value})}
+            className="control-input"
+          >
+            <option value="product">Product</option>
+            <option value="city">City</option>
+            <option value="category">Category</option>
+          </select>
+        </div>
+        <div className="control-group">
+          <label>Forecast Days:</label>
+          <input 
+            type="number" 
+            value={params.forecast_days}
+            onChange={(e) => setParams({...params, forecast_days: parseInt(e.target.value)})}
+            min="1" max="365"
+            className="control-input"
+          />
+        </div>
+        <div className="control-group">
+          <label>Limit:</label>
+          <input 
+            type="number" 
+            value={params.limit}
+            onChange={(e) => setParams({...params, limit: parseInt(e.target.value)})}
+            min="5" max="50"
+            className="control-input"
+          />
+        </div>
+        <button onClick={fetchData} className="refresh-btn">Refresh</button>
+      </div>
+      <div style={{ height: '400px' }}>
+        <Bar data={chartData} options={options} />
+      </div>
+    </div>
+  );
+};
+
+// 3. Demand Heatmap Component
+const DemandHeatmap = ({ backendUrl }) => {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [params, setParams] = useState({
+    x_dimension: 'date',
+    y_dimension: 'product',
+    days_back: 60,
+    forecast_days: 30
+  });
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${backendUrl}/api/demand-heatmap?` + 
+        new URLSearchParams(params));
+      const result = await response.json();
+      setData(result);
+    } catch (error) {
+      console.error('Error fetching demand heatmap:', error);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [params]);
+
+  if (loading) return <div className="loading-spinner">Loading demand heatmap...</div>;
+  if (!data) return <div>No data available</div>;
+
+  const getHeatmapColor = (value, min, max) => {
+    const normalizedValue = (value - min) / (max - min);
+    const hue = (1 - normalizedValue) * 240; // Blue to red
+    return `hsl(${hue}, 70%, 50%)`;
+  };
+
+  const minValue = Math.min(...data.matrix.flat());
+  const maxValue = Math.max(...data.matrix.flat());
+
+  return (
+    <div className="chart-wrapper">
+      <div className="chart-controls">
+        <div className="control-group">
+          <label>X Dimension:</label>
+          <select 
+            value={params.x_dimension}
+            onChange={(e) => setParams({...params, x_dimension: e.target.value})}
+            className="control-input"
+          >
+            <option value="date">Date</option>
+            <option value="day_of_week">Day of Week</option>
+            <option value="product">Product</option>
+            <option value="city">City</option>
+          </select>
+        </div>
+        <div className="control-group">
+          <label>Y Dimension:</label>
+          <select 
+            value={params.y_dimension}
+            onChange={(e) => setParams({...params, y_dimension: e.target.value})}
+            className="control-input"
+          >
+            <option value="product">Product</option>
+            <option value="city">City</option>
+            <option value="category">Category</option>
+            <option value="day_of_week">Day of Week</option>
+          </select>
+        </div>
+        <div className="control-group">
+          <label>Days Back:</label>
+          <input 
+            type="number" 
+            value={params.days_back}
+            onChange={(e) => setParams({...params, days_back: parseInt(e.target.value)})}
+            min="7" max="365"
+            className="control-input"
+          />
+        </div>
+        <button onClick={fetchData} className="refresh-btn">Refresh</button>
+      </div>
+      <div className="heatmap-container">
+        <h3>Demand Heatmap: {params.y_dimension} vs {params.x_dimension}</h3>
+        <div className="heatmap-grid" style={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(${data.x_labels.length}, 1fr)`,
+          gap: '1px',
+          backgroundColor: '#f0f0f0',
+          padding: '10px'
+        }}>
+          {data.matrix.map((row, i) => 
+            row.map((value, j) => (
+              <div 
+                key={`${i}-${j}`}
+                className="heatmap-cell"
+                style={{
+                  backgroundColor: getHeatmapColor(value, minValue, maxValue),
+                  padding: '4px',
+                  textAlign: 'center',
+                  fontSize: '10px',
+                  color: value > (minValue + maxValue) / 2 ? 'white' : 'black',
+                  minHeight: '20px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+                title={`${data.y_labels[i]} - ${data.x_labels[j]}: ${value}`}
+              >
+                {Math.round(value)}
+              </div>
+            ))
+          )}
+        </div>
+        <div className="heatmap-legend">
+          <span>Min: {minValue}</span>
+          <span>Max: {maxValue}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// 4. Rolling Error Metrics Component
+const RollingErrorMetrics = ({ backendUrl }) => {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [params, setParams] = useState({
+    window_size: 7,
+    days_back: 60
+  });
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${backendUrl}/api/rolling-error-metrics?` + 
+        new URLSearchParams(params));
+      const result = await response.json();
+      setData(result);
+    } catch (error) {
+      console.error('Error fetching rolling error metrics:', error);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [params]);
+
+  if (loading) return <div className="loading-spinner">Loading error metrics...</div>;
+  if (!data) return <div>No data available</div>;
+
+  const chartData = {
+    labels: data.dates,
+    datasets: [
+      {
+        label: 'MAE',
+        data: data.mae,
+        borderColor: 'rgba(239, 68, 68, 1)',
+        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+        fill: false,
+        tension: 0.4,
+        yAxisID: 'y',
+      },
+      {
+        label: 'RMSE',
+        data: data.rmse,
+        borderColor: 'rgba(59, 130, 246, 1)',
+        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+        fill: false,
+        tension: 0.4,
+        yAxisID: 'y',
+      },
+      {
+        label: 'WAPE (%)',
+        data: data.wape,
+        borderColor: 'rgba(34, 197, 94, 1)',
+        backgroundColor: 'rgba(34, 197, 94, 0.1)',
+        fill: false,
+        tension: 0.4,
+        yAxisID: 'y1',
+      },
+      {
+        label: 'BIAS',
+        data: data.bias,
+        borderColor: 'rgba(168, 85, 247, 1)',
+        backgroundColor: 'rgba(168, 85, 247, 0.1)',
+        fill: false,
+        tension: 0.4,
+        yAxisID: 'y',
+      }
+    ]
+  };
+
+  const options = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      title: {
+        display: true,
+        text: 'Rolling Error Metrics',
+        font: { size: 16, weight: 'bold' }
+      },
+      legend: {
+        position: 'top',
+      }
+    },
+    scales: {
+      y: {
+        type: 'linear',
+        display: true,
+        position: 'left',
+        title: {
+          display: true,
+          text: 'Error Value'
+        }
+      },
+      y1: {
+        type: 'linear',
+        display: true,
+        position: 'right',
+        title: {
+          display: true,
+          text: 'WAPE (%)'
+        },
+        grid: {
+          drawOnChartArea: false,
+        },
+      },
+      x: {
+        title: {
+          display: true,
+          text: 'Date'
+        }
+      }
+    }
+  };
+
+  return (
+    <div className="chart-wrapper">
+      <div className="chart-controls">
+        <div className="control-group">
+          <label>Window Size:</label>
+          <input 
+            type="number" 
+            value={params.window_size}
+            onChange={(e) => setParams({...params, window_size: parseInt(e.target.value)})}
+            min="3" max="30"
+            className="control-input"
+          />
+        </div>
+        <div className="control-group">
+          <label>Days Back:</label>
+          <input 
+            type="number" 
+            value={params.days_back}
+            onChange={(e) => setParams({...params, days_back: parseInt(e.target.value)})}
+            min="14" max="365"
+            className="control-input"
+          />
+        </div>
+        <button onClick={fetchData} className="refresh-btn">Refresh</button>
+      </div>
+      <div style={{ height: '400px' }}>
+        <Line data={chartData} options={options} />
+      </div>
+      {data.summary && (
+        <div className="metrics-summary">
+          <h4>Summary Statistics:</h4>
+          <div className="summary-grid">
+            <div className="summary-item">
+              <span>Avg MAE:</span>
+              <span>{data.summary.mae_mean.toFixed(2)}</span>
+            </div>
+            <div className="summary-item">
+              <span>Avg RMSE:</span>
+              <span>{data.summary.rmse_mean.toFixed(2)}</span>
+            </div>
+            <div className="summary-item">
+              <span>Avg WAPE:</span>
+              <span>{data.summary.wape_mean.toFixed(2)}%</span>
+            </div>
+            <div className="summary-item">
+              <span>Avg BIAS:</span>
+              <span>{data.summary.bias_mean.toFixed(2)}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// 5. Forecast Accuracy Table Component
+const ForecastAccuracyTable = ({ backendUrl }) => {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [params, setParams] = useState({
+    groupby: 'daily',
+    days_back: 30
+  });
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${backendUrl}/api/forecast-accuracy-table?` + 
+        new URLSearchParams(params));
+      const result = await response.json();
+      setData(result);
+    } catch (error) {
+      console.error('Error fetching forecast accuracy table:', error);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [params]);
+
+  if (loading) return <div className="loading-spinner">Loading accuracy table...</div>;
+  if (!data) return <div>No data available</div>;
+
+  return (
+    <div className="table-wrapper">
+      <div className="chart-controls">
+        <div className="control-group">
+          <label>Group By:</label>
+          <select 
+            value={params.groupby}
+            onChange={(e) => setParams({...params, groupby: e.target.value})}
+            className="control-input"
+          >
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </div>
+        <div className="control-group">
+          <label>Days Back:</label>
+          <input 
+            type="number" 
+            value={params.days_back}
+            onChange={(e) => setParams({...params, days_back: parseInt(e.target.value)})}
+            min="7" max="365"
+            className="control-input"
+          />
+        </div>
+        <button onClick={fetchData} className="refresh-btn">Refresh</button>
+      </div>
+      
+      <h3>Forecast Accuracy by {params.groupby.charAt(0).toUpperCase() + params.groupby.slice(1)}</h3>
+      
+      <div className="accuracy-table-container">
+        <table className="accuracy-table">
+          <thead>
+            <tr>
+              <th>Period</th>
+              <th>Actual Total</th>
+              <th>Predicted Total</th>
+              <th>Error</th>
+              <th>Error %</th>
+              <th>MAE</th>
+              <th>RMSE</th>
+              <th>WAPE</th>
+              <th>BIAS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.periods.map((period, index) => (
+              <tr key={index}>
+                <td>{period.period}</td>
+                <td>{period.actual_total.toFixed(0)}</td>
+                <td>{period.predicted_total.toFixed(0)}</td>
+                <td>{period.error.toFixed(0)}</td>
+                <td>{period.error_percent.toFixed(1)}%</td>
+                <td>{period.mae.toFixed(2)}</td>
+                <td>{period.rmse.toFixed(2)}</td>
+                <td>{period.wape.toFixed(2)}</td>
+                <td>{period.bias.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      
+      {data.summary && (
+        <div className="accuracy-summary">
+          <h4>Overall Summary:</h4>
+          <div className="summary-grid">
+            <div className="summary-item">
+              <span>Total Actual:</span>
+              <span>{data.summary.total_actual.toFixed(0)}</span>
+            </div>
+            <div className="summary-item">
+              <span>Total Predicted:</span>
+              <span>{data.summary.total_predicted.toFixed(0)}</span>
+            </div>
+            <div className="summary-item">
+              <span>Overall Error:</span>
+              <span>{data.summary.overall_error.toFixed(0)}</span>
+            </div>
+            <div className="summary-item">
+              <span>Overall Error %:</span>
+              <span>{data.summary.overall_error_percent.toFixed(1)}%</span>
+            </div>
+            <div className="summary-item">
+              <span>Avg MAE:</span>
+              <span>{data.summary.avg_mae.toFixed(2)}</span>
+            </div>
+            <div className="summary-item">
+              <span>Avg RMSE:</span>
+              <span>{data.summary.avg_rmse.toFixed(2)}</span>
+            </div>
+            <div className="summary-item">
+              <span>Avg WAPE:</span>
+              <span>{data.summary.avg_wape.toFixed(2)}%</span>
+            </div>
+            <div className="summary-item">
+              <span>Avg BIAS:</span>
+              <span>{data.summary.avg_bias.toFixed(2)}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// 6. Main Dashboard Component that combines all charts
+const EnhancedForecastDashboard = ({ backendUrl }) => {
+  const [activeTab, setActiveTab] = useState('forecast-vs-actual');
+
+  const tabs = [
+    { id: 'forecast-vs-actual', label: 'Forecast vs Actual', component: ForecastVsActualChart },
+    { id: 'category-forecast', label: 'Category Forecast', component: ForecastByCategoryChart },
+    { id: 'demand-heatmap', label: 'Demand Heatmap', component: DemandHeatmap },
+    { id: 'error-metrics', label: 'Error Metrics', component: RollingErrorMetrics },
+    { id: 'accuracy-table', label: 'Accuracy Table', component: ForecastAccuracyTable },
+  ];
+
+  const ActiveComponent = tabs.find(tab => tab.id === activeTab)?.component;
+
+  return (
+    <div className="enhanced-dashboard">
+      <div className="dashboard-tabs">
+        {tabs.map(tab => (
+          <button
+            key={tab.id}
+            className={`tab-button ${activeTab === tab.id ? 'active' : ''}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      
+      <div className="dashboard-content">
+        {ActiveComponent && <ActiveComponent backendUrl={backendUrl} />}
+      </div>
+    </div>
+  );
+};
+
 
 const App = () => {
-  const [scenarioLoading, setScenarioLoading] = useState(false);
-  const [scenarioError, setScenarioError] = useState(null);
-  const [scenarioActive, setScenarioActive] = useState(false);
-
   const [forecastData, setForecastData] = useState(null);
   const [historicalData, setHistoricalData] = useState(null);
-  const [highDemandData, setHighDemandData] = useState(null);
-  const [monthlyPeakData, setMonthlyPeakData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modelStatus, setModelStatus] = useState('loading');
@@ -371,19 +1019,6 @@ const App = () => {
   });
 
   const BACKEND_URL = 'http://localhost:8000';
-
-  // Generate mock monthly peak data
-  const generateMonthlyPeakData = () => {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const peak_demand = months.map((_, index) => 
-      Math.floor(2000 + Math.sin(index / 2) * 800 + (Math.random() - 0.5) * 600)
-    );
-
-    return {
-      months,
-      peak_demand
-    };
-  };
 
   // Generate fallback forecast data
   const generateFallbackData = () => {
@@ -454,21 +1089,6 @@ const App = () => {
     try {
       console.log('Attempting to connect to backend...');
       
-      // First check if backend is healthy
-      const healthResponse = await fetch(`${BACKEND_URL}/api/health`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-      
-      if (!healthResponse.ok) {
-        throw new Error('Backend health check failed');
-      }
-      
-      const healthData = await healthResponse.json();
-      console.log('Backend health check:', healthData);
-      
       // Load dataset first
       const datasetResponse = await fetch(`${BACKEND_URL}/api/load-dataset`, {
         method: 'POST',
@@ -520,26 +1140,7 @@ const App = () => {
         }
       };
       
-      setForecastData(transformedForecastData);
-      
-      // Get high demand products
-      try {
-        const highDemandResponse = await fetch(`${BACKEND_URL}/api/high-demand-products`, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        });
-        
-        if (highDemandResponse.ok) {
-          const highDemandData = await highDemandResponse.json();
-          console.log('High demand data received:', highDemandData);
-          setHighDemandData(highDemandData);
-        }
-      } catch (err) {
-        console.log('High demand products not available:', err.message);
-      }
-      
+      setForecastData(transformedForecastData);  
       setModelStatus('loaded');
       console.log('✅ Successfully loaded data from backend');
       
@@ -567,51 +1168,11 @@ const App = () => {
       }
       
       setHistoricalData(historicalSample);
-    }
-    
-    // Generate monthly peak data (this would also come from backend in real implementation)
-    setMonthlyPeakData(generateMonthlyPeakData());
-    
+    }    
     setLoading(false);
   };
 
-  const runScenarioForecast = async ({ scenario, days, start_date }) => {
-  setScenarioLoading(true);
-  setScenarioError(null);
-  try {
-    const res = await fetch(`${BACKEND_URL}/api/scenario-forecast`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scenario, days, start_date })
-    });
-    if (!res.ok) throw new Error('Scenario forecast failed');
-    const data = await res.json();
-    const transformed = {
-      labels: data.labels.map(formatDateForDisplay),
-      values: data.values,
-      confidence_upper: data.confidence_upper || null,
-      confidence_lower: data.confidence_lower || null,
-      model_metrics: {
-        feature_count: data.feature_count || 0,
-        features_used: data.features_used || []
-      },
-      scenario_applied: data.scenario_applied || scenario
-    };
-    setForecastData(transformed);
-    setScenarioActive(true);
-  } catch (err) {
-    setScenarioError(err.message);
-  }
-  setScenarioLoading(false);
-};
-
-const clearScenario = () => {
-  setScenarioActive(false);
-  setScenarioError(null);
-  refreshData();
-};
-
-const refreshData = () => {
+  const refreshData = () => {
     loadDataFromBackend();
   };
 
@@ -643,15 +1204,13 @@ const refreshData = () => {
 
   useEffect(() => {
     loadDataFromBackend();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (modelStatus === 'loaded') {
       loadDataFromBackend();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modelStatus, modelParams]);
+  }, [modelParams]);
 
   if (loading) {
     return (
@@ -711,17 +1270,6 @@ const refreshData = () => {
       )}
 
       <main className="main-content">
-        <ScenarioPanel 
-          onRunScenario={runScenarioForecast} 
-          loading={scenarioLoading}
-        />
-        {scenarioActive && (
-          <div className="scenario-banner">
-            <span>Scenario forecast active.</span>
-            <button onClick={clearScenario} className="clear-scenario-btn">Clear Scenario</button>
-            {scenarioError && <span className="scenario-error">{scenarioError}</span>}
-          </div>
-        )}
         <section className="model-info">
           <div className="info-card">
             <h3>🤖 Model Status</h3>
@@ -742,22 +1290,23 @@ const refreshData = () => {
           modelMetrics={forecastData?.model_metrics}
         />
 
+        {/* MAIN FORECAST CHART */}
         <ForecastChart 
           data={forecastData} 
-          highDemandData={highDemandData}
-          monthlyPeakData={monthlyPeakData}
         />
+
+        {/* ADD ALL THE ADDITIONAL CHARTS HERE */}
+        <section className="enhanced-charts-section">
+          <h2>📊 Advanced Analytics Dashboard</h2>
+          <EnhancedForecastDashboard backendUrl={BACKEND_URL} />
+        </section>
 
         <section className="insights-section">
           <div className="insight-card">
             <h3>📈 Key Insights</h3>
             <ul>
               <li>Peak demand day: {forecastData?.values ? `Day ${forecastData.values.indexOf(Math.max(...forecastData.values)) + 1}` : 'Calculating...'}</li>
-<li>Highest revenue day: {forecastData?.values ? `${forecastData.labels[forecastData.values.indexOf(Math.max(...forecastData.values))]} ($${Math.max(...forecastData.values).toLocaleString()})` : 'Calculating...'}</li>
-<li>Lowest revenue day: {forecastData?.values ? `${forecastData.labels[forecastData.values.indexOf(Math.min(...forecastData.values))]} ($${Math.min(...forecastData.values).toLocaleString()})` : 'Calculating...'}</li>
-<li>Average daily revenue: ${forecastData?.values ? Math.round(forecastData.values.reduce((sum, val) => sum + val, 0) / forecastData.values.length).toLocaleString() : 'Calculating...'}</li>
-              <li>Top performing product: {highDemandData?.products && highDemandData.products.length > 0 ? highDemandData.products[0].product : 'Analyzing...'}</li>
-              <li>Highest demand month: {monthlyPeakData?.months ? monthlyPeakData.months[monthlyPeakData.peak_demand.indexOf(Math.max(...monthlyPeakData.peak_demand))] : 'Analyzing...'}</li>
+              <li>Average daily revenue: ${forecastData?.values ? Math.round(forecastData.values.reduce((sum, val) => sum + val, 0) / forecastData.values.length).toLocaleString() : 'Calculating...'}</li>
             </ul>
           </div>
         </section>
