@@ -14,6 +14,7 @@ import {
 } from 'chart.js';
 
 import './App.css';
+import ScenarioPanel from './components/ScenarioPanel';
 
 ChartJS.register(
   CategoryScale,
@@ -38,8 +39,14 @@ const ForecastChart = ({ data, highDemandData, monthlyPeakData }) => {
   }
 
   const maxIndex = data.values.indexOf(Math.max(...data.values));
+  const minIndex = data.values.indexOf(Math.min(...data.values));
   const pointBackgroundColors = data.values.map((_, i) =>
-    i === maxIndex ? 'rgba(255, 99, 132, 1)' : 'rgba(75,192,192,1)'
+    i === maxIndex ? 'rgba(255, 99, 132, 1)' :
+    i === minIndex ? 'rgba(255, 205, 86, 1)' :
+    'rgba(75,192,192,1)'
+  );
+  const pointRadius = data.values.map((_, i) =>
+    i === maxIndex || i === minIndex ? 7 : 4
   );
 
   const forecastChartData = {
@@ -53,7 +60,7 @@ const ForecastChart = ({ data, highDemandData, monthlyPeakData }) => {
         fill: 'origin',
         tension: 0.4,
         pointBackgroundColor: pointBackgroundColors,
-        pointRadius: 4,
+        pointRadius: pointRadius,
       },
       ...(data.confidence_upper && data.confidence_lower
         ? [
@@ -347,6 +354,10 @@ const StatsDashboard = ({ forecastData, historicalData, modelMetrics }) => {
 };
 
 const App = () => {
+  const [scenarioLoading, setScenarioLoading] = useState(false);
+  const [scenarioError, setScenarioError] = useState(null);
+  const [scenarioActive, setScenarioActive] = useState(false);
+
   const [forecastData, setForecastData] = useState(null);
   const [historicalData, setHistoricalData] = useState(null);
   const [highDemandData, setHighDemandData] = useState(null);
@@ -564,7 +575,43 @@ const App = () => {
     setLoading(false);
   };
 
-  const refreshData = () => {
+  const runScenarioForecast = async ({ scenario, days, start_date }) => {
+  setScenarioLoading(true);
+  setScenarioError(null);
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/scenario-forecast`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenario, days, start_date })
+    });
+    if (!res.ok) throw new Error('Scenario forecast failed');
+    const data = await res.json();
+    const transformed = {
+      labels: data.labels.map(formatDateForDisplay),
+      values: data.values,
+      confidence_upper: data.confidence_upper || null,
+      confidence_lower: data.confidence_lower || null,
+      model_metrics: {
+        feature_count: data.feature_count || 0,
+        features_used: data.features_used || []
+      },
+      scenario_applied: data.scenario_applied || scenario
+    };
+    setForecastData(transformed);
+    setScenarioActive(true);
+  } catch (err) {
+    setScenarioError(err.message);
+  }
+  setScenarioLoading(false);
+};
+
+const clearScenario = () => {
+  setScenarioActive(false);
+  setScenarioError(null);
+  refreshData();
+};
+
+const refreshData = () => {
     loadDataFromBackend();
   };
 
@@ -596,13 +643,15 @@ const App = () => {
 
   useEffect(() => {
     loadDataFromBackend();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (modelStatus === 'loaded') {
       loadDataFromBackend();
     }
-  }, [modelParams]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modelStatus, modelParams]);
 
   if (loading) {
     return (
@@ -662,6 +711,17 @@ const App = () => {
       )}
 
       <main className="main-content">
+        <ScenarioPanel 
+          onRunScenario={runScenarioForecast} 
+          loading={scenarioLoading}
+        />
+        {scenarioActive && (
+          <div className="scenario-banner">
+            <span>Scenario forecast active.</span>
+            <button onClick={clearScenario} className="clear-scenario-btn">Clear Scenario</button>
+            {scenarioError && <span className="scenario-error">{scenarioError}</span>}
+          </div>
+        )}
         <section className="model-info">
           <div className="info-card">
             <h3>🤖 Model Status</h3>
@@ -693,7 +753,9 @@ const App = () => {
             <h3>📈 Key Insights</h3>
             <ul>
               <li>Peak demand day: {forecastData?.values ? `Day ${forecastData.values.indexOf(Math.max(...forecastData.values)) + 1}` : 'Calculating...'}</li>
-              <li>Average daily revenue: ${forecastData?.values ? Math.round(forecastData.values.reduce((sum, val) => sum + val, 0) / forecastData.values.length).toLocaleString() : 'Calculating...'}</li>
+<li>Highest revenue day: {forecastData?.values ? `${forecastData.labels[forecastData.values.indexOf(Math.max(...forecastData.values))]} ($${Math.max(...forecastData.values).toLocaleString()})` : 'Calculating...'}</li>
+<li>Lowest revenue day: {forecastData?.values ? `${forecastData.labels[forecastData.values.indexOf(Math.min(...forecastData.values))]} ($${Math.min(...forecastData.values).toLocaleString()})` : 'Calculating...'}</li>
+<li>Average daily revenue: ${forecastData?.values ? Math.round(forecastData.values.reduce((sum, val) => sum + val, 0) / forecastData.values.length).toLocaleString() : 'Calculating...'}</li>
               <li>Top performing product: {highDemandData?.products && highDemandData.products.length > 0 ? highDemandData.products[0].product : 'Analyzing...'}</li>
               <li>Highest demand month: {monthlyPeakData?.months ? monthlyPeakData.months[monthlyPeakData.peak_demand.indexOf(Math.max(...monthlyPeakData.peak_demand))] : 'Analyzing...'}</li>
             </ul>
