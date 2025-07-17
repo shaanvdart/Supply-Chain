@@ -14,6 +14,8 @@ import {
 } from 'chart.js';
 
 import './App.css';
+import Papa from 'papaparse';
+
 
 ChartJS.register(
   CategoryScale,
@@ -26,13 +28,12 @@ ChartJS.register(
   Tooltip,
   Legend
 );
-
-const ForecastChart = ({ data}) => {
+const ForecastChart = ({ data }) => {
   if (!data || !data.labels || !data.values || data.labels.length === 0) {
     return (
-      <div className="chart-container">
-        <h2>Revenue Forecast</h2>
-        <p>No data available for chart</p>
+      <div className="bg-white p-6 rounded-lg shadow-md">
+        <h2 className="text-xl font-bold mb-4">Revenue Forecast</h2>
+        <p className="text-gray-500">No data available for chart</p>
       </div>
     );
   }
@@ -100,6 +101,7 @@ const ForecastChart = ({ data}) => {
       },
       title: {
         display: true,
+        text: 'Revenue Forecast Chart',
         font: {
           size: 16,
           weight: 'bold',
@@ -126,111 +128,144 @@ const ForecastChart = ({ data}) => {
     },
   };
 
-  const barOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: {
-      duration: 1200,
-      easing: 'easeOutQuart',
-    },
-    plugins: {
-      legend: {
-        position: 'top',
-        labels: {
-          font: {
-            size: 12,
-          },
-        },
-      },
-      title: {
-        display: true,
-        font: {
-          size: 16,
-          weight: 'bold',
-        },
-      },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        title: {
-          display: true,
-          text: 'Total Demand',
-        },
-      },
-      x: {
-        title: {
-          display: true,
-          text: 'Product',
-        },
-      },
-    },
+  return (
+    <div className="bg-white p-6 rounded-lg shadow-md">
+      <h2 className="text-xl font-bold mb-4">Revenue Forecast</h2>
+      <div style={{ height: '400px', marginBottom: '20px' }}>
+        <Line data={forecastChartData} options={chartOptions} />
+      </div>
+      {data.feature_count && (
+        <div className="mt-4 p-3 bg-blue-50 rounded">
+          <p className="text-sm text-blue-700">
+            <strong>Model Features:</strong> {data.feature_count} features used for prediction
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ForecastDashboard = () => {
+  const [forecastData, setForecastData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Function to fetch forecast data from backend
+  const fetchForecast = async () => {
+    setLoading(true);
+    setError(null);
+    
+    try {
+      const response = await fetch('/api/forecast');
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      setForecastData(data);
+    } catch (err) {
+      setError(err.message);
+      console.error('Error fetching forecast:', err);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const monthlyOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: {
-      duration: 1200,
-      easing: 'easeOutQuart',
-    },
-    plugins: {
-      legend: {
-        position: 'top',
-        labels: {
-          font: {
-            size: 12,
-          },
-        },
-      },
-      title: {
-        display: true,
-        font: {
-          size: 16,
-          weight: 'bold',
-        },
-      },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        title: {
-          display: true,
-          text: 'Peak Order Quantity',
-        },
-      },
-      x: {
-        title: {
-          display: true,
-          text: 'Month',
-        },
-      },
-    },
-  };
+  // Fetch data on component mount
+  useEffect(() => {
+    fetchForecast();
+  }, []);
 
   return (
-    <div className="charts-container">
-      <div className="chart-wrapper">
-        <h2>Revenue Forecast</h2>
-        <div style={{ height: '400px', marginBottom: '20px' }}>
-          <Line 
-            data={forecastChartData} 
-            options={{
-              ...chartOptions,
-              plugins: {
-                ...chartOptions.plugins,
-                title: {
-                  ...chartOptions.plugins.title,
-                  text: 'Revenue Forecast Chart'
-                }
-              }
-            }} 
-          />
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-6xl mx-auto">
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Revenue Forecast Dashboard</h1>
+          <p className="text-gray-600">AI-powered revenue predictions for the next 10 days</p>
         </div>
+
+        {/* Control Panel */}
+        <div className="bg-white p-4 rounded-lg shadow-md mb-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              <button
+                onClick={fetchForecast}
+                disabled={loading}
+                className="bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white px-4 py-2 rounded-md transition-colors"
+              >
+                {loading ? 'Loading...' : 'Refresh Forecast'}
+              </button>
+              
+              {forecastData && (
+                <div className="text-sm text-gray-600">
+                  Last updated: {new Date().toLocaleString()}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Error Display */}
+        {error && (
+          <div className="bg-red-50 border border-red-200 rounded-md p-4 mb-6">
+            <div className="flex">
+              <div className="ml-3">
+                <h3 className="text-sm font-medium text-red-800">Error</h3>
+                <p className="text-sm text-red-700 mt-1">{error}</p>
+                <p className="text-xs text-red-600 mt-1">
+                  Make sure your backend is running and the model is loaded.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Loading State */}
+        {loading && (
+          <div className="bg-white p-6 rounded-lg shadow-md">
+            <div className="flex items-center justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+              <span className="ml-3 text-gray-600">Loading forecast data...</span>
+            </div>
+          </div>
+        )}
+
+        {/* Forecast Chart */}
+        {!loading && forecastData && (
+          <ForecastChart data={forecastData} />
+        )}
+
+        {/* Summary Stats */}
+        {forecastData && (
+          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-white p-4 rounded-lg shadow-md">
+              <h3 className="text-sm font-medium text-gray-500">Average Forecast</h3>
+              <p className="text-2xl font-bold text-gray-900">
+                ${(forecastData.values.reduce((a, b) => a + b, 0) / forecastData.values.length).toLocaleString()}
+              </p>
+            </div>
+            
+            <div className="bg-white p-4 rounded-lg shadow-md">
+              <h3 className="text-sm font-medium text-gray-500">Peak Forecast</h3>
+              <p className="text-2xl font-bold text-green-600">
+                ${Math.max(...forecastData.values).toLocaleString()}
+              </p>
+            </div>
+            
+            <div className="bg-white p-4 rounded-lg shadow-md">
+              <h3 className="text-sm font-medium text-gray-500">Forecast Period</h3>
+              <p className="text-2xl font-bold text-blue-600">
+                {forecastData.labels.length} days
+              </p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 };
+
 
 const StatsDashboard = ({ forecastData, historicalData, modelMetrics }) => {
   if (!forecastData) return null;
@@ -420,14 +455,14 @@ const ForecastVsActualChart = ({ backendUrl }) => {
   );
 };
 
-// 2. Forecast by Category Bar Chart Component
+// Fixed Forecast by Category Bar Chart Component
 const ForecastByCategoryChart = ({ backendUrl }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [params, setParams] = useState({
     category_type: 'product',
     forecast_days: 30,
-    limit: 20
+    top_n: 20  // Changed from 'limit' to 'top_n' to match backend
   });
 
   const fetchData = async () => {
@@ -448,21 +483,22 @@ const ForecastByCategoryChart = ({ backendUrl }) => {
   }, [params]);
 
   if (loading) return <div className="loading-spinner">Loading category forecast...</div>;
-  if (!data) return <div>No data available</div>;
+  if (!data || !data.forecasts) return <div>No data available</div>;
 
+  // Extract data from the forecasts array
   const chartData = {
-    labels: data.categories,
+    labels: data.forecasts.map(item => item.category),
     datasets: [
       {
         label: 'Total Forecast',
-        data: data.total_forecast,
+        data: data.forecasts.map(item => item.total_forecast),
         backgroundColor: 'rgba(59, 130, 246, 0.7)',
         borderColor: 'rgba(59, 130, 246, 1)',
         borderWidth: 1,
       },
       {
         label: 'Historical Average',
-        data: data.historical_average,
+        data: data.forecasts.map(item => item.historical_avg),
         backgroundColor: 'rgba(34, 197, 94, 0.7)',
         borderColor: 'rgba(34, 197, 94, 1)',
         borderWidth: 1,
@@ -488,7 +524,7 @@ const ForecastByCategoryChart = ({ backendUrl }) => {
         beginAtZero: true,
         title: {
           display: true,
-          text: 'Demand'
+          text: 'Revenue'
         }
       },
       x: {
@@ -513,6 +549,7 @@ const ForecastByCategoryChart = ({ backendUrl }) => {
             <option value="product">Product</option>
             <option value="city">City</option>
             <option value="category">Category</option>
+            <option value="customer">Customer</option>
           </select>
         </div>
         <div className="control-group">
@@ -526,17 +563,25 @@ const ForecastByCategoryChart = ({ backendUrl }) => {
           />
         </div>
         <div className="control-group">
-          <label>Limit:</label>
+          <label>Top N:</label>
           <input 
             type="number" 
-            value={params.limit}
-            onChange={(e) => setParams({...params, limit: parseInt(e.target.value)})}
+            value={params.top_n}
+            onChange={(e) => setParams({...params, top_n: parseInt(e.target.value)})}
             min="5" max="50"
             className="control-input"
           />
         </div>
         <button onClick={fetchData} className="refresh-btn">Refresh</button>
       </div>
+      
+      {/* Display summary info */}
+      <div className="summary-info" style={{ marginBottom: '10px', padding: '10px', background: '#f5f5f5', borderRadius: '4px' }}>
+        <p><strong>Total Categories:</strong> {data.total_categories}</p>
+        <p><strong>Total Forecast Sum:</strong> ${data.total_forecast_sum?.toLocaleString()}</p>
+        <p><strong>Forecast Period:</strong> {data.forecast_days} days</p>
+      </div>
+      
       <div style={{ height: '400px' }}>
         <Bar data={chartData} options={options} />
       </div>
@@ -544,129 +589,9 @@ const ForecastByCategoryChart = ({ backendUrl }) => {
   );
 };
 
-// 3. Demand Heatmap Component
-const DemandHeatmap = ({ backendUrl }) => {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [params, setParams] = useState({
-    x_dimension: 'date',
-    y_dimension: 'product',
-    days_back: 60,
-    forecast_days: 30
-  });
 
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch(`${backendUrl}/api/demand-heatmap?` + 
-        new URLSearchParams(params));
-      const result = await response.json();
-      setData(result);
-    } catch (error) {
-      console.error('Error fetching demand heatmap:', error);
-    }
-    setLoading(false);
-  };
 
-  useEffect(() => {
-    fetchData();
-  }, [params]);
-
-  if (loading) return <div className="loading-spinner">Loading demand heatmap...</div>;
-  if (!data) return <div>No data available</div>;
-
-  const getHeatmapColor = (value, min, max) => {
-    const normalizedValue = (value - min) / (max - min);
-    const hue = (1 - normalizedValue) * 240; // Blue to red
-    return `hsl(${hue}, 70%, 50%)`;
-  };
-
-  const minValue = Math.min(...data.matrix.flat());
-  const maxValue = Math.max(...data.matrix.flat());
-
-  return (
-    <div className="chart-wrapper">
-      <div className="chart-controls">
-        <div className="control-group">
-          <label>X Dimension:</label>
-          <select 
-            value={params.x_dimension}
-            onChange={(e) => setParams({...params, x_dimension: e.target.value})}
-            className="control-input"
-          >
-            <option value="date">Date</option>
-            <option value="day_of_week">Day of Week</option>
-            <option value="product">Product</option>
-            <option value="city">City</option>
-          </select>
-        </div>
-        <div className="control-group">
-          <label>Y Dimension:</label>
-          <select 
-            value={params.y_dimension}
-            onChange={(e) => setParams({...params, y_dimension: e.target.value})}
-            className="control-input"
-          >
-            <option value="product">Product</option>
-            <option value="city">City</option>
-            <option value="category">Category</option>
-            <option value="day_of_week">Day of Week</option>
-          </select>
-        </div>
-        <div className="control-group">
-          <label>Days Back:</label>
-          <input 
-            type="number" 
-            value={params.days_back}
-            onChange={(e) => setParams({...params, days_back: parseInt(e.target.value)})}
-            min="7" max="365"
-            className="control-input"
-          />
-        </div>
-        <button onClick={fetchData} className="refresh-btn">Refresh</button>
-      </div>
-      <div className="heatmap-container">
-        <h3>Demand Heatmap: {params.y_dimension} vs {params.x_dimension}</h3>
-        <div className="heatmap-grid" style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${data.x_labels.length}, 1fr)`,
-          gap: '1px',
-          backgroundColor: '#f0f0f0',
-          padding: '10px'
-        }}>
-          {data.matrix.map((row, i) => 
-            row.map((value, j) => (
-              <div 
-                key={`${i}-${j}`}
-                className="heatmap-cell"
-                style={{
-                  backgroundColor: getHeatmapColor(value, minValue, maxValue),
-                  padding: '4px',
-                  textAlign: 'center',
-                  fontSize: '10px',
-                  color: value > (minValue + maxValue) / 2 ? 'white' : 'black',
-                  minHeight: '20px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-                title={`${data.y_labels[i]} - ${data.x_labels[j]}: ${value}`}
-              >
-                {Math.round(value)}
-              </div>
-            ))
-          )}
-        </div>
-        <div className="heatmap-legend">
-          <span>Min: {minValue}</span>
-          <span>Max: {maxValue}</span>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// 4. Rolling Error Metrics Component
+// Fixed Rolling Error Metrics Component
 const RollingErrorMetrics = ({ backendUrl }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -693,14 +618,21 @@ const RollingErrorMetrics = ({ backendUrl }) => {
   }, [params]);
 
   if (loading) return <div className="loading-spinner">Loading error metrics...</div>;
-  if (!data) return <div>No data available</div>;
+  if (!data || !data.metrics || data.metrics.length === 0) return <div>No data available</div>;
+
+  // Extract data from the metrics array
+  const dates = data.metrics.map(item => item.date);
+  const maeData = data.metrics.map(item => item.mae || null);
+  const rmseData = data.metrics.map(item => item.rmse || null);
+  const wapeData = data.metrics.map(item => item.wape || null);
+  const biasData = data.metrics.map(item => item.bias || null);
 
   const chartData = {
-    labels: data.dates,
+    labels: dates,
     datasets: [
       {
         label: 'MAE',
-        data: data.mae,
+        data: maeData,
         borderColor: 'rgba(239, 68, 68, 1)',
         backgroundColor: 'rgba(239, 68, 68, 0.1)',
         fill: false,
@@ -709,7 +641,7 @@ const RollingErrorMetrics = ({ backendUrl }) => {
       },
       {
         label: 'RMSE',
-        data: data.rmse,
+        data: rmseData,
         borderColor: 'rgba(59, 130, 246, 1)',
         backgroundColor: 'rgba(59, 130, 246, 0.1)',
         fill: false,
@@ -718,7 +650,7 @@ const RollingErrorMetrics = ({ backendUrl }) => {
       },
       {
         label: 'WAPE (%)',
-        data: data.wape,
+        data: wapeData,
         borderColor: 'rgba(34, 197, 94, 1)',
         backgroundColor: 'rgba(34, 197, 94, 0.1)',
         fill: false,
@@ -727,7 +659,7 @@ const RollingErrorMetrics = ({ backendUrl }) => {
       },
       {
         label: 'BIAS',
-        data: data.bias,
+        data: biasData,
         borderColor: 'rgba(168, 85, 247, 1)',
         backgroundColor: 'rgba(168, 85, 247, 0.1)',
         fill: false,
@@ -806,29 +738,59 @@ const RollingErrorMetrics = ({ backendUrl }) => {
         </div>
         <button onClick={fetchData} className="refresh-btn">Refresh</button>
       </div>
+      
+      {/* Display basic info */}
+      <div className="info-bar" style={{ marginBottom: '10px', padding: '8px', background: '#f0f0f0', borderRadius: '4px' }}>
+        <span><strong>Window Size:</strong> {data.window_size} days</span>
+        <span style={{ marginLeft: '20px' }}><strong>Data Points:</strong> {data.total_points}</span>
+        <span style={{ marginLeft: '20px' }}><strong>Period:</strong> {data.days_back} days back</span>
+      </div>
+      
       <div style={{ height: '400px' }}>
         <Line data={chartData} options={options} />
       </div>
-      {data.summary && (
-        <div className="metrics-summary">
+      
+      {/* Summary Statistics */}
+      {data.summary_stats && Object.keys(data.summary_stats).length > 0 && (
+        <div className="metrics-summary" style={{ marginTop: '20px' }}>
           <h4>Summary Statistics:</h4>
-          <div className="summary-grid">
-            <div className="summary-item">
-              <span>Avg MAE:</span>
-              <span>{data.summary.mae_mean.toFixed(2)}</span>
-            </div>
-            <div className="summary-item">
-              <span>Avg RMSE:</span>
-              <span>{data.summary.rmse_mean.toFixed(2)}</span>
-            </div>
-            <div className="summary-item">
-              <span>Avg WAPE:</span>
-              <span>{data.summary.wape_mean.toFixed(2)}%</span>
-            </div>
-            <div className="summary-item">
-              <span>Avg BIAS:</span>
-              <span>{data.summary.bias_mean.toFixed(2)}</span>
-            </div>
+          <div className="summary-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+            {data.summary_stats.mae && (
+              <div className="summary-item" style={{ padding: '10px', background: '#f9f9f9', borderRadius: '4px' }}>
+                <div><strong>MAE Statistics:</strong></div>
+                <div>Mean: {data.summary_stats.mae.mean.toFixed(2)}</div>
+                <div>Std: {data.summary_stats.mae.std.toFixed(2)}</div>
+                <div>Min: {data.summary_stats.mae.min.toFixed(2)}</div>
+                <div>Max: {data.summary_stats.mae.max.toFixed(2)}</div>
+              </div>
+            )}
+            {data.summary_stats.rmse && (
+              <div className="summary-item" style={{ padding: '10px', background: '#f9f9f9', borderRadius: '4px' }}>
+                <div><strong>RMSE Statistics:</strong></div>
+                <div>Mean: {data.summary_stats.rmse.mean.toFixed(2)}</div>
+                <div>Std: {data.summary_stats.rmse.std.toFixed(2)}</div>
+                <div>Min: {data.summary_stats.rmse.min.toFixed(2)}</div>
+                <div>Max: {data.summary_stats.rmse.max.toFixed(2)}</div>
+              </div>
+            )}
+            {data.summary_stats.wape && (
+              <div className="summary-item" style={{ padding: '10px', background: '#f9f9f9', borderRadius: '4px' }}>
+                <div><strong>WAPE Statistics:</strong></div>
+                <div>Mean: {data.summary_stats.wape.mean.toFixed(2)}%</div>
+                <div>Std: {data.summary_stats.wape.std.toFixed(2)}%</div>
+                <div>Min: {data.summary_stats.wape.min.toFixed(2)}%</div>
+                <div>Max: {data.summary_stats.wape.max.toFixed(2)}%</div>
+              </div>
+            )}
+            {data.summary_stats.bias && (
+              <div className="summary-item" style={{ padding: '10px', background: '#f9f9f9', borderRadius: '4px' }}>
+                <div><strong>BIAS Statistics:</strong></div>
+                <div>Mean: {data.summary_stats.bias.mean.toFixed(2)}</div>
+                <div>Std: {data.summary_stats.bias.std.toFixed(2)}</div>
+                <div>Min: {data.summary_stats.bias.min.toFixed(2)}</div>
+                <div>Max: {data.summary_stats.bias.max.toFixed(2)}</div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -836,12 +798,13 @@ const RollingErrorMetrics = ({ backendUrl }) => {
   );
 };
 
-// 5. Forecast Accuracy Table Component
+
+// Fixed Forecast Accuracy Table Component
 const ForecastAccuracyTable = ({ backendUrl }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [params, setParams] = useState({
-    groupby: 'daily',
+    period_type: 'daily',  // Changed from 'groupby' to match backend
     days_back: 30
   });
 
@@ -863,16 +826,16 @@ const ForecastAccuracyTable = ({ backendUrl }) => {
   }, [params]);
 
   if (loading) return <div className="loading-spinner">Loading accuracy table...</div>;
-  if (!data) return <div>No data available</div>;
+  if (!data || !data.accuracy_table) return <div>No data available</div>;
 
   return (
     <div className="table-wrapper">
       <div className="chart-controls">
         <div className="control-group">
-          <label>Group By:</label>
+          <label>Period Type:</label>
           <select 
-            value={params.groupby}
-            onChange={(e) => setParams({...params, groupby: e.target.value})}
+            value={params.period_type}
+            onChange={(e) => setParams({...params, period_type: e.target.value})}
             className="control-input"
           >
             <option value="daily">Daily</option>
@@ -893,76 +856,138 @@ const ForecastAccuracyTable = ({ backendUrl }) => {
         <button onClick={fetchData} className="refresh-btn">Refresh</button>
       </div>
       
-      <h3>Forecast Accuracy by {params.groupby.charAt(0).toUpperCase() + params.groupby.slice(1)}</h3>
+      <div className="table-header" style={{ marginBottom: '10px' }}>
+        <h3>Forecast Accuracy by {params.period_type.charAt(0).toUpperCase() + params.period_type.slice(1)}</h3>
+        <p>Total Periods: {data.total_periods} | Days Back: {data.days_back}</p>
+      </div>
       
-      <div className="accuracy-table-container">
-        <table className="accuracy-table">
+      <div className="accuracy-table-container" style={{ overflowX: 'auto', marginBottom: '20px' }}>
+        <table className="accuracy-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
-            <tr>
-              <th>Period</th>
-              <th>Actual Total</th>
-              <th>Predicted Total</th>
-              <th>Error</th>
-              <th>Error %</th>
-              <th>MAE</th>
-              <th>RMSE</th>
-              <th>WAPE</th>
-              <th>BIAS</th>
+            <tr style={{ backgroundColor: '#f5f5f5' }}>
+              <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'left' }}>Period</th>
+              <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>Actual</th>
+              <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>Predicted</th>
+              <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>Error</th>
+              <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>Abs Error</th>
+              <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>Error %</th>
+              <th style={{ padding: '10px', border: '1px solid #ddd', textAlign: 'right' }}>Accuracy %</th>
             </tr>
           </thead>
           <tbody>
-            {data.periods.map((period, index) => (
-              <tr key={index}>
-                <td>{period.period}</td>
-                <td>{period.actual_total.toFixed(0)}</td>
-                <td>{period.predicted_total.toFixed(0)}</td>
-                <td>{period.error.toFixed(0)}</td>
-                <td>{period.error_percent.toFixed(1)}%</td>
-                <td>{period.mae.toFixed(2)}</td>
-                <td>{period.rmse.toFixed(2)}</td>
-                <td>{period.wape.toFixed(2)}</td>
-                <td>{period.bias.toFixed(2)}</td>
+            {data.accuracy_table.map((period, index) => (
+              <tr key={index} style={{ backgroundColor: index % 2 === 0 ? '#f9f9f9' : 'white' }}>
+                <td style={{ padding: '8px', border: '1px solid #ddd' }}>{period.period}</td>
+                <td style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'right' }}>
+                  {period.actual.toLocaleString()}
+                </td>
+                <td style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'right' }}>
+                  {period.predicted.toLocaleString()}
+                </td>
+                <td style={{ 
+                  padding: '8px', 
+                  border: '1px solid #ddd', 
+                  textAlign: 'right',
+                  color: period.error > 0 ? 'green' : 'red'
+                }}>
+                  {period.error > 0 ? '+' : ''}{period.error.toFixed(0)}
+                </td>
+                <td style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'right' }}>
+                  {period.abs_error.toFixed(0)}
+                </td>
+                <td style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'right' }}>
+                  {period.pct_error.toFixed(1)}%
+                </td>
+                <td style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'right' }}>
+                  {period.accuracy.toFixed(1)}%
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       
-      {data.summary && (
+      {/* Overall Summary */}
+      {data.overall_summary && (
         <div className="accuracy-summary">
           <h4>Overall Summary:</h4>
-          <div className="summary-grid">
-            <div className="summary-item">
-              <span>Total Actual:</span>
-              <span>{data.summary.total_actual.toFixed(0)}</span>
+          <div className="summary-grid" style={{ 
+            display: 'grid', 
+            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
+            gap: '10px',
+            marginTop: '10px'
+          }}>
+            <div className="summary-item" style={{ 
+              padding: '10px', 
+              background: '#f0f8ff', 
+              borderRadius: '4px',
+              display: 'flex',
+              justifyContent: 'space-between'
+            }}>
+              <span><strong>Total Actual:</strong></span>
+              <span>{data.overall_summary.total_actual.toLocaleString()}</span>
             </div>
-            <div className="summary-item">
-              <span>Total Predicted:</span>
-              <span>{data.summary.total_predicted.toFixed(0)}</span>
+            <div className="summary-item" style={{ 
+              padding: '10px', 
+              background: '#f0f8ff', 
+              borderRadius: '4px',
+              display: 'flex',
+              justifyContent: 'space-between'
+            }}>
+              <span><strong>Total Predicted:</strong></span>
+              <span>{data.overall_summary.total_predicted.toLocaleString()}</span>
             </div>
-            <div className="summary-item">
-              <span>Overall Error:</span>
-              <span>{data.summary.overall_error.toFixed(0)}</span>
+            <div className="summary-item" style={{ 
+              padding: '10px', 
+              background: '#f0f8ff', 
+              borderRadius: '4px',
+              display: 'flex',
+              justifyContent: 'space-between'
+            }}>
+              <span><strong>Total Error:</strong></span>
+              <span style={{ color: data.overall_summary.total_error > 0 ? 'green' : 'red' }}>
+                {data.overall_summary.total_error > 0 ? '+' : ''}{data.overall_summary.total_error.toFixed(0)}
+              </span>
             </div>
-            <div className="summary-item">
-              <span>Overall Error %:</span>
-              <span>{data.summary.overall_error_percent.toFixed(1)}%</span>
+            <div className="summary-item" style={{ 
+              padding: '10px', 
+              background: '#f0f8ff', 
+              borderRadius: '4px',
+              display: 'flex',
+              justifyContent: 'space-between'
+            }}>
+              <span><strong>MAE:</strong></span>
+              <span>{data.overall_summary.mae.toFixed(2)}</span>
             </div>
-            <div className="summary-item">
-              <span>Avg MAE:</span>
-              <span>{data.summary.avg_mae.toFixed(2)}</span>
+            <div className="summary-item" style={{ 
+              padding: '10px', 
+              background: '#f0f8ff', 
+              borderRadius: '4px',
+              display: 'flex',
+              justifyContent: 'space-between'
+            }}>
+              <span><strong>WAPE:</strong></span>
+              <span>{data.overall_summary.wape.toFixed(2)}%</span>
             </div>
-            <div className="summary-item">
-              <span>Avg RMSE:</span>
-              <span>{data.summary.avg_rmse.toFixed(2)}</span>
+            <div className="summary-item" style={{ 
+              padding: '10px', 
+              background: '#f0f8ff', 
+              borderRadius: '4px',
+              display: 'flex',
+              justifyContent: 'space-between'
+            }}>
+              <span><strong>BIAS:</strong></span>
+              <span>{data.overall_summary.bias.toFixed(2)}</span>
             </div>
-            <div className="summary-item">
-              <span>Avg WAPE:</span>
-              <span>{data.summary.avg_wape.toFixed(2)}%</span>
-            </div>
-            <div className="summary-item">
-              <span>Avg BIAS:</span>
-              <span>{data.summary.avg_bias.toFixed(2)}</span>
+            <div className="summary-item" style={{ 
+              padding: '10px', 
+              background: '#e8f5e8', 
+              borderRadius: '4px',
+              display: 'flex',
+              justifyContent: 'space-between'
+            }}>
+              <span><strong>Overall Accuracy:</strong></span>
+              <span style={{ fontWeight: 'bold' }}>{data.overall_summary.accuracy.toFixed(1)}%</span>
             </div>
           </div>
         </div>
@@ -971,6 +996,7 @@ const ForecastAccuracyTable = ({ backendUrl }) => {
   );
 };
 
+
 // 6. Main Dashboard Component that combines all charts
 const EnhancedForecastDashboard = ({ backendUrl }) => {
   const [activeTab, setActiveTab] = useState('forecast-vs-actual');
@@ -978,7 +1004,6 @@ const EnhancedForecastDashboard = ({ backendUrl }) => {
   const tabs = [
     { id: 'forecast-vs-actual', label: 'Forecast vs Actual', component: ForecastVsActualChart },
     { id: 'category-forecast', label: 'Category Forecast', component: ForecastByCategoryChart },
-    { id: 'demand-heatmap', label: 'Demand Heatmap', component: DemandHeatmap },
     { id: 'error-metrics', label: 'Error Metrics', component: RollingErrorMetrics },
     { id: 'accuracy-table', label: 'Accuracy Table', component: ForecastAccuracyTable },
   ];
