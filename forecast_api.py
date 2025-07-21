@@ -62,6 +62,13 @@ class RetrainRequest(BaseModel):
     use_latest_data: bool = True
     save_model: bool = True
 
+class InventoryAnalysisRequest(BaseModel):
+    analysis_days: int = 30
+    reorder_threshold_days: int = 5
+    stock_buffer_percentage: float = 20.0
+    top_n_products: int = 50
+    include_forecasted_demand: bool = True
+
 
 def parse_dates(date_series):
     """Parse mixed Indian/US date formats efficiently"""
@@ -1083,6 +1090,202 @@ async def get_forecast_accuracy_table(
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error generating forecast accuracy table: {str(e)}")
+    
+
+
+@app.get("/api/inventory-analysis")
+async def get_inventory_analysis(
+    analysis_days: int = 30,
+    reorder_threshold_days: int = 5,
+    stock_buffer_percentage: float = 20.0,
+    top_n_products: int = 50,
+    include_forecasted_demand: bool = True
+):
+    """
+    Comprehensive inventory analysis with stock burn rates, days of supply, and reorder alerts
+    """
+    try:
+        if parsed_dataset_cache is None:
+            raise HTTPException(status_code=400, detail="No data loaded")
+        
+        df = parsed_dataset_cache.copy()
+        
+        # Validate required columns
+        required_columns = ['product_name', 'order_date', 'order_qty', 'revenue']
+        missing_columns = [col for col in required_columns if col not in df.columns]
+        if missing_columns:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"Missing required columns: {missing_columns}"
+            )
+        
+        # Filter to analysis period
+        end_date = df['order_date'].max()
+        start_date = end_date - timedelta(days=analysis_days)
+        analysis_df = df[df['order_date'] >= start_date].copy()
+        
+        # Calculate inventory metrics by product
+        inventory_metrics = []
+        
+        # Get top products by total quantity sold
+        top_products = analysis_df.groupby('product_name')['order_qty'].sum().nlargest(top_n_products).index
+        
+        for product in top_products:
+            product_data = analysis_df[analysis_df['product_name'] == product].copy()
+            product_data = product_data.sort_values('order_date')
+            
+            if len(product_data) == 0:
+                continue
+            
+            # Calculate basic metrics
+            total_qty_sold = product_data['order_qty'].sum()
+            total_revenue = product_data['revenue'].sum()
+            avg_order_size = product_data['order_qty'].mean()
+            
+            # Calculate burn rate (daily average consumption)
+            daily_consumption = product_data.groupby('order_date')['order_qty'].sum()
+            burn_rate = daily_consumption.mean()
+            burn_rate_std = daily_consumption.std()
+            
+            # Calculate rolling average demand (7-day window)
+            rolling_demand = daily_consumption.rolling(window=7, min_periods=1).mean()
+            current_demand_rate = rolling_demand.iloc[-1] if len(rolling_demand) > 0 else burn_rate
+            
+            # Estimate current stock level (simplified - in real scenario, you'd have actual inventory data)
+            # Here we'll estimate based on recent ordering patterns
+            recent_orders = product_data.tail(7)['order_qty'].sum()
+            estimated_stock = recent_orders * 2  # Assume 2x recent orders as current stock
+            
+            # Calculate days of supply
+            days_of_supply = estimated_stock / current_demand_rate if current_demand_rate > 0 else float('inf')
+            
+            # Safety stock calculation (considering demand variability)
+            safety_stock = (burn_rate_std * 1.65) * 7  # 1.65 = 95% service level, 7 days lead time
+            
+            # Reorder point calculation
+            lead_time_days = 7  # Assume 7 days lead time
+            reorder_point = (current_demand_rate * lead_time_days) + safety_stock
+            
+            # Stock status determination
+            if days_of_supply <= reorder_threshold_days:
+                stock_status = "CRITICAL"
+                priority = 1
+            elif days_of_supply <= reorder_threshold_days * 2:
+                stock_status = "LOW"
+                priority = 2
+            elif days_of_supply <= reorder_threshold_days * 3:
+                stock_status = "MEDIUM"
+                priority = 3
+            else:
+                stock_status = "HEALTHY"
+                priority = 4
+            
+            # Forecast next 7 days demand if requested
+            forecasted_demand = 0
+            if include_forecasted_demand:
+                # Simple forecast based on trend
+                if len(daily_consumption) >= 14:
+                    recent_trend = daily_consumption.tail(14).mean()
+                    seasonal_factor = 1 + np.sin(np.arange(7) * 2 * np.pi / 7).mean() * 0.1
+                    forecasted_demand = recent_trend * seasonal_factor * 7
+                else:
+                    forecasted_demand = burn_rate * 7
+            
+            # Calculate velocity (how fast the product moves)
+            velocity_score = (total_qty_sold / analysis_days) * (total_revenue / total_qty_sold if total_qty_sold > 0 else 0)
+            
+            inventory_metrics.append({
+                "product_name": product,
+                "estimated_stock": float(estimated_stock),
+                "days_of_supply": float(days_of_supply),
+                "burn_rate": float(burn_rate),
+                "burn_rate_std": float(burn_rate_std),
+                "current_demand_rate": float(current_demand_rate),
+                "safety_stock": float(safety_stock),
+                "reorder_point": float(reorder_point),
+                "stock_status": stock_status,
+                "priority": priority,
+                "total_qty_sold": float(total_qty_sold),
+                "total_revenue": float(total_revenue),
+                "avg_order_size": float(avg_order_size),
+                "forecasted_demand_7d": float(forecasted_demand),
+                "velocity_score": float(velocity_score),
+                "last_order_date": product_data['order_date'].max().strftime('%Y-%m-%d'),
+                "order_frequency": len(product_data) / analysis_days
+            })
+        
+        # Sort by priority (critical first) and then by velocity score
+        inventory_metrics.sort(key=lambda x: (x['priority'], -x['velocity_score']))
+        
+        # Calculate summary statistics
+        total_products = len(inventory_metrics)
+        critical_products = len([p for p in inventory_metrics if p['stock_status'] == 'CRITICAL'])
+        low_stock_products = len([p for p in inventory_metrics if p['stock_status'] == 'LOW'])
+        healthy_products = len([p for p in inventory_metrics if p['stock_status'] == 'HEALTHY'])
+        
+        # Calculate aggregate metrics
+        total_estimated_stock_value = sum(p['estimated_stock'] * (p['total_revenue'] / p['total_qty_sold']) 
+                                        for p in inventory_metrics if p['total_qty_sold'] > 0)
+        
+        avg_days_of_supply = np.mean([p['days_of_supply'] for p in inventory_metrics 
+                                    if p['days_of_supply'] != float('inf')])
+        
+        # Top reorder alerts (critical and low stock items)
+        reorder_alerts = [p for p in inventory_metrics if p['stock_status'] in ['CRITICAL', 'LOW']][:20]
+        
+        # Stock level trends (for visualization)
+        stock_trends = []
+        for product in top_products[:10]:  # Top 10 products for trend visualization
+            product_data = analysis_df[analysis_df['product_name'] == product]
+            daily_sales = product_data.groupby('order_date')['order_qty'].sum().reset_index()
+            
+            # Calculate cumulative stock depletion (simulated)
+            initial_stock = daily_sales['order_qty'].sum() * 1.5  # Assume 1.5x total sales as initial stock
+            cumulative_sales = daily_sales['order_qty'].cumsum()
+            remaining_stock = initial_stock - cumulative_sales
+            
+            trend_data = {
+                "product_name": product,
+                "dates": daily_sales['order_date'].dt.strftime('%Y-%m-%d').tolist(),
+                "stock_levels": remaining_stock.tolist(),
+                "daily_consumption": daily_sales['order_qty'].tolist()
+            }
+            stock_trends.append(trend_data)
+        
+        # Performance KPIs
+        kpis = {
+            "total_products_monitored": total_products,
+            "critical_stock_products": critical_products,
+            "low_stock_products": low_stock_products,
+            "healthy_stock_products": healthy_products,
+            "stockout_risk_percentage": (critical_products / total_products * 100) if total_products > 0 else 0,
+            "avg_days_of_supply": float(avg_days_of_supply) if not np.isnan(avg_days_of_supply) else 0,
+            "total_estimated_stock_value": float(total_estimated_stock_value),
+            "products_needing_reorder": len(reorder_alerts),
+            "inventory_turnover_rate": analysis_days / avg_days_of_supply if avg_days_of_supply > 0 else 0
+        }
+        
+        return {
+            "analysis_period_days": analysis_days,
+            "reorder_threshold_days": reorder_threshold_days,
+            "stock_buffer_percentage": stock_buffer_percentage,
+            "kpis": kpis,
+            "inventory_metrics": inventory_metrics,
+            "reorder_alerts": reorder_alerts,
+            "stock_trends": stock_trends,
+            "summary": {
+                "total_products_analyzed": total_products,
+                "critical_attention_needed": critical_products + low_stock_products,
+                "average_burn_rate": float(np.mean([p['burn_rate'] for p in inventory_metrics])),
+                "highest_velocity_product": inventory_metrics[0]['product_name'] if inventory_metrics else None,
+                "most_critical_product": next((p['product_name'] for p in inventory_metrics if p['stock_status'] == 'CRITICAL'), None)
+            }
+        }
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Error in inventory analysis: {str(e)}")
 
 
 @app.get("/api/debug-data")
