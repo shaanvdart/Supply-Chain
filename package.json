@@ -5,6 +5,6 @@
     "lucide-react": "^0.525.0",
     "react-chartjs-2": "^5.3.0",
     "react-chat-widget": "^3.1.4",
-    "recharts": "^3.0.2"
+    "recharts": "^3.1.0"
   }
 }
