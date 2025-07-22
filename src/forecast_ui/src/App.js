@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Line, Bar } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -15,6 +15,10 @@ import {
 
 import './App.css';
 import Papa from 'papaparse';
+
+// Lazy load chatbot components
+const ChatBotLauncher = lazy(() => import('./components/ChatBotLauncher'));
+const ChatBotWindow = lazy(() => import('./components/ChatBotWindow'));
 
 
 ChartJS.register(
@@ -1033,7 +1037,9 @@ const EnhancedForecastDashboard = ({ backendUrl }) => {
 
 
 const App = () => {
+  const [isChatOpen, setIsChatOpen] = useState(false);
   const [forecastData, setForecastData] = useState(null);
+  const [hasNewMessages, setHasNewMessages] = useState(false);
   const [historicalData, setHistoricalData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1250,6 +1256,26 @@ const App = () => {
 
   return (
     <div className="app">
+      <Suspense fallback={null}>
+        {isChatOpen && (
+          <ChatBotWindow
+            onClose={() => setIsChatOpen(false)}
+            onSendMessage={(message) => {
+              // TODO: Implement actual message sending to backend
+              console.log('Sending message:', message);
+            }}
+            forecastData={forecastData}
+          />
+        )}
+        <ChatBotLauncher
+          onToggleChat={() => {
+            setIsChatOpen(prev => !prev);
+            if (!isChatOpen) {
+              setHasNewMessages(false);
+            }
+          }}
+        />
+      </Suspense>
       <header className="app-header">
         <h1>🚀 ML-Powered Supply Chain Forecast</h1>
         <div className="header-actions">

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import { Line, Bar } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -161,6 +162,15 @@ const ForecastChart = ({ data }) => {
       )}
     </div>
   );
+};
+
+ForecastChart.propTypes = {
+  data: PropTypes.shape({
+    labels: PropTypes.array,
+    values: PropTypes.array,
+    confidence_upper: PropTypes.array,
+    confidence_lower: PropTypes.array
+  })
 };
 
 export default ForecastChart;
