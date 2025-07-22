@@ -18,13 +18,43 @@ import pandas as pd
 from typing import Dict, List, Optional, Tuple
 from fastapi import HTTPException
 from pydantic import BaseModel
+from src.chatbot.service import init_chat_service, close_chat_service, chat_service
+from src.chatbot.api import router as chatbot_router
+#from google.generativeai import AIModel
+import os
+import logging
+from functools import lru_cache
+from typing import Optional
+
+# Initialize logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
 
 warnings.filterwarnings('ignore')
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
+#DATA_PATH = "data/raw/DataCoSupplyChainDataset.csv" 
 from src.utils.constants import DATA_PATH, MODEL_PATH
 
-app = FastAPI(title="ML Supply Chain Forecast API", version="1.0.0")
+# Initialize chat context
+
+
+async def run_startup_events():
+    await startup_event()
+    await init_chat_service(core_dataset=loaded_dataset, historical_data=historical_data)
+    logger.info("loaded_dataset: %s", loaded_dataset, "historical_data: %s", historical_data)
+
+app = FastAPI(
+    title="ML Supply Chain Forecast API", 
+    version="1.0.0",
+    on_startup=[run_startup_events],
+    on_shutdown=[close_chat_service]
+)
+
+# Include the new chatbot router
+app.include_router(chatbot_router)
 
 # Add CORS middleware
 app.add_middleware(
@@ -423,7 +453,7 @@ async def startup_event():
     
     try:
         # Load model
-        model_path = os.path.join(MODEL_PATH, "supply_chain_model.pkl")
+        model_path = os.path.join(MODEL_PATH, "supply_chain_model.pkl") or "models/supply_chain_model.pkl"
         if os.path.exists(model_path):
             loaded_model = joblib.load(model_path)
             print(f"✅ Model loaded from {model_path}")
@@ -669,12 +699,45 @@ class ForecastVsActualRequest(BaseModel):
     forecast_days: int = 30
     start_date: Optional[str] = None
     confidence_level: float = 0.95
+    
+    # Add chat context to API responses
+    async def process_with_chat_context(self, response: Dict) -> Dict:
+        """Process forecast data and update chat context"""
+        if response.get('annotations'):
+            chat_context.update_api_context(response, 'forecast-vs-actual')
+        return response
 
 class ForecastByCategoryRequest(BaseModel):
     category_type: str = "product"  # product, city, category
     forecast_days: int = 30
     top_n: int = 20
     start_date: Optional[str] = None
+
+def handle_chat_response(request, chat_context, response_text):
+    """Helper function to handle chat response formatting and logging"""
+    try:
+        # Add AI response to chat history
+        chat_context.add_message('bot', response_text)
+        
+        # Log the interaction
+        logger.info(f"Chat interaction - User: {request.message[:50]}... Response: {response_text[:50]}...")
+        
+        return {
+            "response": response_text,
+            "timestamp": datetime.now().isoformat(),
+            "context_summary": chat_context.get_context_summary()
+        }
+    except HTTPException as e:
+        logger.error(f"Chat endpoint validation error: {e.detail}")
+        raise e
+    except Exception as e:
+        logger.error(f"Chat endpoint error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
+
+# Request models for forecast endpoints
 
 class DemandHeatmapRequest(BaseModel):
     x_dimension: str = "date"  # date, day_of_week, month
@@ -837,6 +900,13 @@ async def get_forecast_by_category(
         
         df = parsed_dataset_cache.copy()
         
+        # Convert to the expected format
+        if 'order_date' in df.columns and 'revenue' in df.columns:
+            df['date'] = df['order_date'].dt.strftime('%Y-%m-%d')
+            df['total_demand'] = df['revenue']
+        else:
+            raise HTTPException(status_code=400, detail="Dataset must contain 'order_date' and 'revenue' columns")
+        
         # Map category_type to actual column names in your dataset
         category_mapping = {
             'product': 'product_name',
@@ -907,6 +977,109 @@ async def get_forecast_by_category(
 
 
 
+@app.get("/api/demand-heatmap")
+async def get_demand_heatmap(
+    x_dimension: str = "date",
+    y_dimension: str = "product",
+    days_back: int = 90,
+    forecast_days: int = 30,
+    aggregation: str = "sum"
+):
+    """
+    Returns matrix data for heatmap visualization
+    """
+    try:
+        # ✅ Fixed: Use the correct global variable
+        if parsed_dataset_cache is None:
+            raise HTTPException(status_code=400, detail="No data loaded")
+        
+        df = parsed_dataset_cache.copy()
+        
+        # Convert to the expected format
+        if 'order_date' in df.columns and 'revenue' in df.columns:
+            df['date'] = df['order_date'].dt.strftime('%Y-%m-%d')
+            df['total_demand'] = df['revenue']
+        else:
+            raise HTTPException(status_code=400, detail="Dataset must contain 'order_date' and 'revenue' columns")
+        
+        # Map y_dimension to actual column names
+        y_dimension_mapping = {
+            'product': 'product_name',
+            'city': 'city',
+            'category': 'category'
+        }
+        
+        actual_y_col = y_dimension_mapping.get(y_dimension, y_dimension)
+        
+        # Validate y_dimension
+        if actual_y_col not in df.columns:
+            available_dims = [k for k, v in y_dimension_mapping.items() if v in df.columns]
+            raise HTTPException(
+                status_code=400, 
+                detail=f"Y dimension '{y_dimension}' not found. Available: {available_dims}"
+            )
+        
+        # Prepare date range
+        end_date = pd.to_datetime(df['date'].max())
+        start_date = end_date - timedelta(days=days_back)
+        
+        # Filter historical data
+        historical_data = df[
+            (pd.to_datetime(df['date']) >= start_date) & 
+            (pd.to_datetime(df['date']) <= end_date)
+        ].copy()
+        
+        # Process X dimension
+        if x_dimension == "date":
+            historical_data['x_value'] = pd.to_datetime(historical_data['date']).dt.strftime('%Y-%m-%d')
+        elif x_dimension == "day_of_week":
+            historical_data['x_value'] = pd.to_datetime(historical_data['date']).dt.day_name()
+        elif x_dimension == "month":
+            historical_data['x_value'] = pd.to_datetime(historical_data['date']).dt.strftime('%Y-%m')
+        else:
+            historical_data['x_value'] = historical_data[x_dimension]
+        
+        # Aggregate data
+        agg_func = aggregation if aggregation in ['sum', 'mean', 'max', 'min'] else 'sum'
+        
+        pivot_data = historical_data.groupby(['x_value', actual_y_col])['total_demand'].agg(agg_func).reset_index()
+        heatmap_matrix = pivot_data.pivot(index=actual_y_col, columns='x_value', values='total_demand')
+        
+        # Fill NaN values with 0
+        heatmap_matrix = heatmap_matrix.fillna(0)
+        
+        # Get top categories for better visualization
+        top_categories = heatmap_matrix.sum(axis=1).nlargest(20).index.tolist()
+        heatmap_matrix = heatmap_matrix.loc[top_categories]
+        
+        # Convert to format suitable for frontend
+        heatmap_data = []
+        for y_idx, y_val in enumerate(heatmap_matrix.index):
+            for x_idx, x_val in enumerate(heatmap_matrix.columns):
+                value = heatmap_matrix.loc[y_val, x_val]
+                if not pd.isna(value):
+                    heatmap_data.append({
+                        "x": x_val,
+                        "y": y_val,
+                        "value": float(value),
+                        "x_index": x_idx,
+                        "y_index": y_idx
+                    })
+        
+        return {
+            "x_dimension": x_dimension,
+            "y_dimension": y_dimension,
+            "aggregation": aggregation,
+            "data": heatmap_data,
+            "x_labels": list(heatmap_matrix.columns),
+            "y_labels": list(heatmap_matrix.index),
+            "min_value": float(heatmap_matrix.min().min()),
+            "max_value": float(heatmap_matrix.max().max()),
+            "total_points": len(heatmap_data)
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error generating demand heatmap: {str(e)}")
 
 @app.get("/api/rolling-error-metrics")
 async def get_rolling_error_metrics(
@@ -931,6 +1104,15 @@ async def get_rolling_error_metrics(
         # Filter to specified period
         end_date = daily_data['order_date'].max()
         start_date = end_date - timedelta(days=days_back)
+        # Convert to the expected format
+        #if 'order_date' in df.columns and 'revenue' in df.columns:
+        #    df['date'] = df['order_date'].dt.strftime('%Y-%m-%d')
+        #    df['total_demand'] = df['revenue']
+        #else:
+        #    raise HTTPException(status_code=400, detail="Dataset must contain 'order_date' and 'revenue' columns")
+        
+        # Prepare data
+        daily_data = df.groupby('date')['total_demand'].sum().reset_index()
         daily_data = daily_data[daily_data['order_date'] >= start_date]
         
         # Calculate rolling forecasts (simple moving average as baseline)
@@ -941,7 +1123,7 @@ async def get_rolling_error_metrics(
         
         if len(daily_data) == 0:
             raise HTTPException(status_code=400, detail="Not enough data for rolling metrics")
-        
+
         # Calculate errors
         daily_data['error'] = daily_data['revenue'] - daily_data['forecast']
         daily_data['abs_error'] = abs(daily_data['error'])
@@ -1015,6 +1197,13 @@ async def get_forecast_accuracy_table(
         
         df = parsed_dataset_cache.copy()
         
+        # Convert to the expected format
+        #if 'order_date' in df.columns and 'revenue' in df.columns:
+        #    df['date'] = df['order_date'].dt.strftime('%Y-%m-%d')
+        #    df['total_demand'] = df['revenue']
+        #else:
+        #    raise HTTPException(status_code=400, detail="Dataset must contain 'order_date' and 'revenue' columns")
+        
         # Prepare data
         daily_data = df.groupby('order_date')['revenue'].sum().reset_index()
         daily_data = daily_data.sort_values('order_date')
@@ -1030,6 +1219,8 @@ async def get_forecast_accuracy_table(
         period_data = daily_data[daily_data['order_date'] >= start_date].copy()
         
         # Group by period type
+        #period_data['date'] = pd.to_datetime(period_data['date'])
+        
         if period_type == "daily":
             period_data['period'] = period_data['order_date'].dt.strftime('%Y-%m-%d')
         elif period_type == "weekly":
@@ -1090,7 +1281,7 @@ async def get_forecast_accuracy_table(
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error generating forecast accuracy table: {str(e)}")
-    
+
 
 
 @app.get("/api/inventory-analysis")
@@ -1324,6 +1515,13 @@ async def get_enhanced_forecast(
         
         df = parsed_dataset_cache.copy()
         
+        # Convert to the expected format
+        #if 'order_date' in df.columns and 'revenue' in df.columns:
+        #    df['date'] = df['order_date'].dt.strftime('%Y-%m-%d')
+        #    df['total_demand'] = df['revenue']
+        #else:
+        #    raise HTTPException(status_code=400, detail="Dataset must contain 'order_date' and 'revenue' columns")
+        
         # Prepare historical data for better forecasting
         daily_data = df.groupby('order_date')['revenue'].sum().reset_index()
         daily_data = daily_data.sort_values('order_date')
@@ -1406,8 +1604,8 @@ async def get_enhanced_forecast(
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error generating enhanced forecast: {str(e)}")
-    
-    
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
