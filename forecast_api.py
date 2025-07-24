@@ -51,6 +51,11 @@ class LoadModelRequest(BaseModel):
     model_path: str
     model_type: str = "pickle"
 
+class ScenarioForecastRequest(BaseModel):
+    forecast_days: int = 30
+    start_date: str
+    scenario: Dict[str, float]
+
 class PredictRequest(BaseModel):
     forecast_days: int = 30
     start_date: str
@@ -635,10 +640,8 @@ async def get_model_info_endpoint():
         raise HTTPException(status_code=500, detail=f"Error getting model info: {str(e)}")
 
 # Enhanced confidence intervals calculation
-def calculate_confidence_intervals(predictions: np.ndarray, residuals: np.ndarray, confidence_level: float = 0.95) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Calculate confidence intervals for forecasts based on historical residuals
-    """
+def calculate_confidence_intervals(predictions: np.ndarray, residuals: np.ndarray, confidence_level: float = 0.95):
+    """Calculate confidence intervals for forecasts based on historical residuals"""
     if len(residuals) == 0:
         # Fallback if no residuals available
         std_error = np.std(predictions) * 0.1
@@ -662,6 +665,32 @@ def calculate_confidence_intervals(predictions: np.ndarray, residuals: np.ndarra
     lower_bound = predictions - adjusted_margin
     
     return upper_bound, lower_bound
+
+# Scenario Forecast Endpoint
+from src.models.forecast import simulate_scenario_forecast
+
+@app.post("/api/scenario-forecast")
+async def scenario_forecast(request: ScenarioForecastRequest):
+    """Forecast using scenario variables as feature multipliers"""
+    global loaded_model, parsed_dataset_cache, model_features
+    try:
+        if loaded_model is None or parsed_dataset_cache is None:
+            raise HTTPException(status_code=400, detail="Model or dataset not loaded")
+        df = parsed_dataset_cache
+        df_features = prepare_features_for_prediction(df)
+        forecast_df, future_dates = generate_forecast_data(
+            df, df_features, request.forecast_days, request.start_date
+        )
+        # Use scenario multipliers
+        scenario = request.scenario or {}
+        preds = simulate_scenario_forecast(loaded_model, forecast_df, scenario)
+        return {
+            'labels': [date.strftime('%Y-%m-%d') for date in future_dates],
+            'values': preds.tolist(),
+            'feature_count': forecast_df.shape[1]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error generating scenario forecast: {str(e)}")
 
 # Request models
 class ForecastVsActualRequest(BaseModel):

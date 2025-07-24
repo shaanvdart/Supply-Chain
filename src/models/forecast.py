@@ -17,5 +17,4 @@ def simulate_scenario_forecast(model: Booster, features_df: pd.DataFrame, scenar
             else:
                 scenario_df[feature] = value
     preds = model.predict(scenario_df)
-    preds = model.predict(scenario_features)
     return preds
