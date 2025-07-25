@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import PropTypes from 'prop-types';
 import './ScenarioPanel.css';
 
 const DEFAULT_SCENARIO = {
@@ -28,7 +29,7 @@ const ScenarioPanel = ({ onRunScenario, loading }) => {
   });
 
   const handleChange = (key, value) => {
-    setScenario((prev) => ({ ...prev, [key]: value }));
+    setScenario((prev) => ({ ...prev, [key]: isNaN(value) ? 0 : value }));
   };
 
   const handleRunScenario = async (e) => {
@@ -141,7 +142,7 @@ const ScenarioPanel = ({ onRunScenario, loading }) => {
           </label>
           
         </div>
-        <button type="submit" className="run-scenario-btn" disabled={loading}>
+        <button type="submit" className="run-scenario-btn" disabled={loading} aria-busy={loading}>
           {loading ? 'Running...' : 'Run Scenario'}
         </button>
         {error && <div className="scenario-error">{error}</div>}
@@ -149,6 +150,11 @@ const ScenarioPanel = ({ onRunScenario, loading }) => {
       <div className="scenario-tip">Tip: Set multipliers (e.g., 1.1 for +10%) to simulate changes.</div>
     </div>
   );
+};
+
+ScenarioPanel.propTypes = {
+  onRunScenario: PropTypes.func.isRequired,
+  loading: PropTypes.bool
 };
 
 export default ScenarioPanel;
