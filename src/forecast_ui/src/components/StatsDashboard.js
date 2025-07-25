@@ -1,6 +1,17 @@
 import React from 'react';
+import PropTypes from 'prop-types';
 
 const StatsDashboard = ({ forecastData }) => {
+  if (!forecastData || !forecastData.values || forecastData.values.length === 0) {
+    return (
+      <div className="stats-dashboard">
+        <div className="stat-card">
+          <h3>No Data Available</h3>
+          <p>Please provide forecast data</p>
+        </div>
+      </div>
+    );
+  }
   // Add error handling for missing data
   if (!forecastData || !forecastData.values || forecastData.values.length === 0) {
     return (
@@ -45,6 +56,12 @@ const StatsDashboard = ({ forecastData }) => {
       </div>
     </div>
   );
+};
+
+StatsDashboard.propTypes = {
+  forecastData: PropTypes.shape({
+    values: PropTypes.arrayOf(PropTypes.number)
+  })
 };
 
 export default StatsDashboard;

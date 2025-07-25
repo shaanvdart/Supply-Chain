@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Line, Bar } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -14,6 +14,11 @@ import {
 } from 'chart.js';
 
 import './App.css';
+
+// Lazy load chatbot components
+const ChatBotLauncher = lazy(() => import('./components/ChatBotLauncher'));
+const ChatBotWindow = lazy(() => import('./components/ChatBotWindow'));
+
 import Papa from 'papaparse';
 import ScenarioPanel from './components/ScenarioPanel';
 
@@ -145,160 +150,7 @@ const ForecastChart = ({ data }) => {
   );
 };
 
-const ForecastDashboard = () => {
-  const [forecastData, setForecastData] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
 
-  // Scenario-driven forecasting state
-  const [baselineForecast, setBaselineForecast] = useState(null);
-  const [scenarioForecast, setScenarioForecast] = useState(null);
-  const [scenarioLoading, setScenarioLoading] = useState(false);
-
-  // Function to fetch forecast data from backend
-  const fetchForecast = async () => {
-    setLoading(true);
-    setError(null);
-    
-    try {
-      const response = await fetch('/api/forecast');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      
-      const data = await response.json();
-      setForecastData(data);
-    } catch (err) {
-      setError(err.message);
-      console.error('Error fetching forecast:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetch('/api/forecast')
-      .then(res => res.json())
-      .then(data => setBaselineForecast(data))
-      .catch(err => {
-        setBaselineForecast(null);
-        console.error('Error fetching baseline forecast:', err);
-      });
-  }, []);
-
-  // Fetch data on component mount
-  useEffect(() => {
-    fetchForecast();
-  }, []);
-
-  const handleRunScenario = async () => {
-    setScenarioLoading(true);
-    try {
-      const response = await fetch('/api/scenario-forecast');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      
-      const data = await response.json();
-      setScenarioForecast(data);
-    } catch (err) {
-      setError(err.message);
-      console.error('Error fetching scenario forecast:', err);
-    } finally {
-      setScenarioLoading(false);
-    }
-  };
-
-  return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-6xl mx-auto">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Revenue Forecast Dashboard</h1>
-          <p className="text-gray-600">AI-powered revenue predictions for the next 10 days</p>
-        </div>
-
-        {/* Control Panel */}
-        <div className="bg-white p-4 rounded-lg shadow-md mb-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={fetchForecast}
-                disabled={loading}
-                className="bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white px-4 py-2 rounded-md transition-colors"
-              >
-                {loading ? 'Loading...' : 'Refresh Forecast'}
-              </button>
-              
-              {forecastData && (
-                <div className="text-sm text-gray-600">
-                  Last updated: {new Date().toLocaleString()}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Error Display */}
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-md p-4 mb-6">
-            <div className="flex">
-              <div className="ml-3">
-                <h3 className="text-sm font-medium text-red-800">Error</h3>
-                <p className="text-sm text-red-700 mt-1">{error}</p>
-                <p className="text-xs text-red-600 mt-1">
-                  Make sure your backend is running and the model is loaded.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Loading State */}
-        {loading && (
-          <div className="bg-white p-6 rounded-lg shadow-md">
-            <div className="flex items-center justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
-              <span className="ml-3 text-gray-600">Loading forecast data...</span>
-            </div>
-          </div>
-        )}
-
-        {/* Forecast Chart */}
-        {!loading && baselineForecast && (
-          <ForecastChart baseline={baselineForecast} scenario={scenarioForecast} scenarioLoading={scenarioLoading} />
-        )}
-
-        {/* Summary Stats */}
-        {forecastData && (
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white p-4 rounded-lg shadow-md">
-              <h3 className="text-sm font-medium text-gray-500">Average Forecast</h3>
-              <p className="text-2xl font-bold text-gray-900">
-                ${(forecastData.values.reduce((a, b) => a + b, 0) / forecastData.values.length).toLocaleString()}
-              </p>
-            </div>
-            
-            <div className="bg-white p-4 rounded-lg shadow-md">
-              <h3 className="text-sm font-medium text-gray-500">Peak Forecast</h3>
-              <p className="text-2xl font-bold text-green-600">
-                ${Math.max(...forecastData.values).toLocaleString()}
-              </p>
-            </div>
-            
-            <div className="bg-white p-4 rounded-lg shadow-md">
-              <h3 className="text-sm font-medium text-gray-500">Forecast Period</h3>
-              <p className="text-2xl font-bold text-blue-600">
-                {forecastData.labels.length} days
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
 
 
 const StatsDashboard = ({ forecastData, historicalData, modelMetrics }) => {
@@ -496,7 +348,7 @@ const ForecastByCategoryChart = ({ backendUrl }) => {
   const [params, setParams] = useState({
     category_type: 'product',
     forecast_days: 30,
-    top_n: 20  // Changed from 'limit' to 'top_n' to match backend
+    top_n: 20  
   });
 
   const fetchData = async () => {
@@ -519,7 +371,6 @@ const ForecastByCategoryChart = ({ backendUrl }) => {
   if (loading) return <div className="loading-spinner">Loading category forecast...</div>;
   if (!data || !data.forecasts) return <div>No data available</div>;
 
-  // Extract data from the forecasts array
   const chartData = {
     labels: data.forecasts.map(item => item.category),
     datasets: [
@@ -609,7 +460,6 @@ const ForecastByCategoryChart = ({ backendUrl }) => {
         <button onClick={fetchData} className="refresh-btn">Refresh</button>
       </div>
       
-      {/* Display summary info */}
       <div className="summary-info" style={{ marginBottom: '10px', padding: '10px', background: '#f5f5f5', borderRadius: '4px' }}>
         <p><strong>Total Categories:</strong> {data.total_categories}</p>
         <p><strong>Total Forecast Sum:</strong> ${data.total_forecast_sum?.toLocaleString()}</p>
@@ -625,7 +475,6 @@ const ForecastByCategoryChart = ({ backendUrl }) => {
 
 
 
-// Fixed Rolling Error Metrics Component
 const RollingErrorMetrics = ({ backendUrl }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -654,7 +503,6 @@ const RollingErrorMetrics = ({ backendUrl }) => {
   if (loading) return <div className="loading-spinner">Loading error metrics...</div>;
   if (!data || !data.metrics || data.metrics.length === 0) return <div>No data available</div>;
 
-  // Extract data from the metrics array
   const dates = data.metrics.map(item => item.date);
   const maeData = data.metrics.map(item => item.mae || null);
   const rmseData = data.metrics.map(item => item.rmse || null);
@@ -773,7 +621,6 @@ const RollingErrorMetrics = ({ backendUrl }) => {
         <button onClick={fetchData} className="refresh-btn">Refresh</button>
       </div>
       
-      {/* Display basic info */}
       <div className="info-bar" style={{ marginBottom: '10px', padding: '8px', background: '#f0f0f0', borderRadius: '4px' }}>
         <span><strong>Window Size:</strong> {data.window_size} days</span>
         <span style={{ marginLeft: '20px' }}><strong>Data Points:</strong> {data.total_points}</span>
@@ -784,7 +631,6 @@ const RollingErrorMetrics = ({ backendUrl }) => {
         <Line data={chartData} options={options} />
       </div>
       
-      {/* Summary Statistics */}
       {data.summary_stats && Object.keys(data.summary_stats).length > 0 && (
         <div className="metrics-summary" style={{ marginTop: '20px' }}>
           <h4>Summary Statistics:</h4>
@@ -833,12 +679,11 @@ const RollingErrorMetrics = ({ backendUrl }) => {
 };
 
 
-// Fixed Forecast Accuracy Table Component
 const ForecastAccuracyTable = ({ backendUrl }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [params, setParams] = useState({
-    period_type: 'daily',  // Changed from 'groupby' to match backend
+    period_type: 'daily',
     days_back: 30
   });
 
@@ -941,7 +786,6 @@ const ForecastAccuracyTable = ({ backendUrl }) => {
         </table>
       </div>
       
-      {/* Overall Summary */}
       {data.overall_summary && (
         <div className="accuracy-summary">
           <h4>Overall Summary:</h4>
@@ -1031,7 +875,6 @@ const ForecastAccuracyTable = ({ backendUrl }) => {
 };
 
 
-// 6. Main Dashboard Component that combines all charts
 const EnhancedForecastDashboard = ({ backendUrl }) => {
   const [activeTab, setActiveTab] = useState('forecast-vs-actual');
 
@@ -1067,7 +910,9 @@ const EnhancedForecastDashboard = ({ backendUrl }) => {
 
 
 const App = () => {
+  const [isChatOpen, setIsChatOpen] = useState(false);
   const [forecastData, setForecastData] = useState(null);
+  const [hasNewMessages, setHasNewMessages] = useState(false);
   const [historicalData, setHistoricalData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1086,7 +931,6 @@ const App = () => {
   const [scenarioLoading, setScenarioLoading] = useState(false);
   const BACKEND_URL = 'http://localhost:8000';
 
-  // Generate fallback forecast data
   const generateFallbackData = () => {
     const days = [];
     const values = [];
@@ -1138,7 +982,6 @@ const App = () => {
     };
   };
 
-  // Format date for display
   const formatDateForDisplay = (dateString) => {
     const date = new Date(dateString);
     return date.toLocaleDateString('en-US', { 
@@ -1147,7 +990,6 @@ const App = () => {
     });
   };
 
-  // Load data from backend
   const loadDataFromBackend = async () => {
     setLoading(true);
     setError(null);
@@ -1155,7 +997,6 @@ const App = () => {
     try {
       console.log('Attempting to connect to backend...');
       
-      // Load dataset first
       const datasetResponse = await fetch(`${BACKEND_URL}/api/load-dataset`, {
         method: 'POST',
         headers: {
@@ -1174,12 +1015,10 @@ const App = () => {
       const datasetData = await datasetResponse.json();
       console.log('Dataset loaded:', datasetData);
       
-      // Set historical data from dataset response
       if (datasetData.data && datasetData.data.length > 0) {
         setHistoricalData(datasetData.data);
       }
       
-      // Get forecast data
       const forecastResponse = await fetch(`${BACKEND_URL}/api/forecast`, {
         method: 'GET',
         headers: {
@@ -1194,7 +1033,6 @@ const App = () => {
       const forecastData = await forecastResponse.json();
       console.log('Forecast data received:', forecastData);
       
-      // Transform backend data to match frontend expectations
       const transformedForecastData = {
         labels: forecastData.labels.map(formatDateForDisplay),
         values: forecastData.values,
@@ -1218,7 +1056,6 @@ const App = () => {
       setForecastData(generateFallbackData());
       setModelStatus('fallback');
       
-      // Generate sample historical data
       const historicalSample = [];
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - 30);
@@ -1291,8 +1128,27 @@ const App = () => {
 
   return (
     <div className="app">
+      <Suspense fallback={null}>
+        {isChatOpen && (
+          <ChatBotWindow
+            onClose={() => setIsChatOpen(false)}
+            onSendMessage={(message) => {
+              console.log('Sending message:', message);
+            }}
+            forecastData={forecastData}
+          />
+        )}
+        <ChatBotLauncher
+          onToggleChat={() => {
+            setIsChatOpen(prev => !prev);
+            if (!isChatOpen) {
+              setHasNewMessages(false);
+            }
+          }}
+        />
+      </Suspense>
       <header className="app-header">
-        <h1>🚀 ML-Powered Supply Chain Forecast</h1>
+        <h1>Supply Chain Forecast</h1>
         <div className="header-actions">
           <div className="model-controls">
             <div className="control-group">
@@ -1403,21 +1259,12 @@ const App = () => {
           data={forecastData} 
         />
 
-        {/* ADD ALL THE ADDITIONAL CHARTS HERE */}
         <section className="enhanced-charts-section">
           <h2>📊 Advanced Analytics Dashboard</h2>
           <EnhancedForecastDashboard backendUrl={BACKEND_URL} />
         </section>
 
-        <section className="insights-section">
-          <div className="insight-card">
-            <h3>📈 Key Insights</h3>
-            <ul>
-              <li>Peak demand day: {forecastData?.values ? `Day ${forecastData.values.indexOf(Math.max(...forecastData.values)) + 1}` : 'Calculating...'}</li>
-              <li>Average daily revenue: ${forecastData?.values ? Math.round(forecastData.values.reduce((sum, val) => sum + val, 0) / forecastData.values.length).toLocaleString() : 'Calculating...'}</li>
-            </ul>
-          </div>
-        </section>
+        
       </main>
     </div>
   );
