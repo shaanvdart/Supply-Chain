@@ -48,4 +48,3 @@ DATA_PATH = "data/processed/dataset.csv"
 ENCODING = "utf-8"  # Changed from ISO-8859-1 as most modern CSVs use UTF-8
 MODEL_PATH = "models/"
 
-
