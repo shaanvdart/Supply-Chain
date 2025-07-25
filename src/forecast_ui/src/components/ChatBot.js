@@ -1,4 +1,5 @@
 import React from 'react';
+// No props to validate for ChatBot, but add future-proofing if needed.
 import { Widget } from 'react-chat-widget';
 import 'react-chat-widget/lib/styles.css';
 
