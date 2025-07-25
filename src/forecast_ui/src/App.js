@@ -150,6 +150,11 @@ const ForecastDashboard = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  // Scenario-driven forecasting state
+  const [baselineForecast, setBaselineForecast] = useState(null);
+  const [scenarioForecast, setScenarioForecast] = useState(null);
+  const [scenarioLoading, setScenarioLoading] = useState(false);
+
   // Function to fetch forecast data from backend
   const fetchForecast = async () => {
     setLoading(true);
@@ -172,10 +177,39 @@ const ForecastDashboard = () => {
     }
   };
 
+  useEffect(() => {
+    fetch('/api/forecast')
+      .then(res => res.json())
+      .then(data => setBaselineForecast(data))
+      .catch(err => {
+        setBaselineForecast(null);
+        console.error('Error fetching baseline forecast:', err);
+      });
+  }, []);
+
   // Fetch data on component mount
   useEffect(() => {
     fetchForecast();
   }, []);
+
+  const handleRunScenario = async () => {
+    setScenarioLoading(true);
+    try {
+      const response = await fetch('/api/scenario-forecast');
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      setScenarioForecast(data);
+    } catch (err) {
+      setError(err.message);
+      console.error('Error fetching scenario forecast:', err);
+    } finally {
+      setScenarioLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
@@ -232,8 +266,8 @@ const ForecastDashboard = () => {
         )}
 
         {/* Forecast Chart */}
-        {!loading && forecastData && (
-          <ForecastChart data={forecastData} />
+        {!loading && baselineForecast && (
+          <ForecastChart baseline={baselineForecast} scenario={scenarioForecast} scenarioLoading={scenarioLoading} />
         )}
 
         {/* Summary Stats */}
