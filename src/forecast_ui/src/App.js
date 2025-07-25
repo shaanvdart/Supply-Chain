@@ -19,6 +19,8 @@ import './App.css';
 const ChatBotLauncher = lazy(() => import('./components/ChatBotLauncher'));
 const ChatBotWindow = lazy(() => import('./components/ChatBotWindow'));
 
+import Papa from 'papaparse';
+import ScenarioPanel from './components/ScenarioPanel';
 
 ChartJS.register(
   CategoryScale,
@@ -919,7 +921,14 @@ const App = () => {
     days: 30,
     startDate: new Date().toISOString().split('T')[0]
   });
-
+  // Scenario state
+  const [scenario, setScenario] = useState({
+    temperature: 1.0,
+    inflation: 1.0,
+    discount: 1.0,
+    price: 1.0
+  });
+  const [scenarioLoading, setScenarioLoading] = useState(false);
   const BACKEND_URL = 'http://localhost:8000';
 
   const generateFallbackData = () => {
@@ -1183,6 +1192,48 @@ const App = () => {
       )}
 
       <main className="main-content">
+        {/* Scenario Panel above forecast chart */}
+        <ScenarioPanel
+          onRunScenario={async ({ scenario: newScenario }) => {
+            setScenarioLoading(true);
+            setScenario(newScenario);
+            setError(null);
+            try {
+              // Call backend scenario forecast endpoint
+              const response = await fetch(`${BACKEND_URL}/api/scenario-forecast`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  forecast_days: modelParams.days,
+                  start_date: modelParams.startDate,
+                  scenario: newScenario
+                })
+              });
+              if (!response.ok) {
+                throw new Error('Backend scenario forecast failed');
+              }
+              const result = await response.json();
+              setForecastData({
+                labels: result.labels.map(formatDateForDisplay),
+                values: result.values,
+                confidence_upper: result.confidence_upper || null,
+                confidence_lower: result.confidence_lower || null,
+                model_metrics: {
+                  feature_count: result.feature_count || 0,
+                  features_used: result.features_used || []
+                }
+              });
+              setModelStatus('loaded');
+            } catch (err) {
+              setError('Scenario forecast failed: ' + err.message);
+              setForecastData(generateFallbackData(newScenario));
+              setModelStatus('fallback');
+            } finally {
+              setScenarioLoading(false);
+            }
+          }}
+          loading={scenarioLoading}
+        />
         <section className="model-info">
           <div className="info-card">
             <h3>🤖 Model Status</h3>
