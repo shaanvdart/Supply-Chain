@@ -5,7 +5,7 @@ import logging
 import joblib
 import json
 import pandas as pd
-import lightgbm as lgb
+from sklearn.tree import DecisionTreeRegressor
 import matplotlib.pyplot as plt
 
 from math import sqrt
@@ -137,20 +137,8 @@ def train_model(X: pd.DataFrame, y: pd.Series, features: list):
     
     logging.info(f"Training set size: {len(X_train)}, Test set size: {len(X_test)}")
     
-    # Train LightGBM model
-    model = lgb.LGBMRegressor(
-        objective='regression',
-        n_estimators=200,
-        learning_rate=0.1,
-        max_depth=6,
-        num_leaves=31,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        reg_alpha=0.1,
-        reg_lambda=0.1,
-        random_state=42,
-        verbose=-1
-    )
+    # Train DecisionTreeRegressor model
+    model = DecisionTreeRegressor(random_state=42)
     
     model.fit(X_train, y_train)
     
