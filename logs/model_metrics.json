@@ -1,8 +1,0 @@
-{
-    "train_mae": 0.79,
-    "test_mae": 51.41,
-    "train_rmse": 2.63,
-    "test_rmse": 332.12,
-    "train_r2": 0.999,
-    "test_r2": 0.618
-}
