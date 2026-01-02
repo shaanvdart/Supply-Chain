@@ -93,3 +93,4 @@ xgboost==3.0.2
 pyyaml
 aiohttp
 lightgbm
+aiolimiter
