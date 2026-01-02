@@ -1,0 +1,9 @@
+﻿forecast_date,sku_id,location,base_demand_qty,promotional_demand_qty,total_demand_qty,confidence_level
+2023-04-05,HUG4944,USA-Northeast,320,0,320,0.89
+2023-04-06,HUG4944,USA-Northeast,325,0,325,0.89
+2023-04-07,HUG4944,USA-Northeast,318,0,318,0.89
+2023-04-08,HUG4944,USA-Northeast,315,0,315,0.89
+2023-04-09,HUG4944,USA-Northeast,465,0,465,0.89
+2023-04-10,HUG4944,USA-Northeast,480,0,480,0.89
+2023-04-11,HUG4944,USA-Northeast,328,0,328,0.89
+2023-04-12,HUG4944,USA-Northeast,322,0,322,0.89
