@@ -399,7 +399,7 @@ class ForecastAccuracyTracker:
             elif bias_pct < -5:
                 recommendations.append("Moderate under-forecasting. Monitor and adjust if trend continues.")
             
-            mape = metrics.get('mape', 0)
+            mape = summary_metrics.get('mape', 0)
             if mape > 30:
                 recommendations.append("High forecast error detected. Consider model recalibration or alternative methods.")
             

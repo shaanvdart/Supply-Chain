@@ -1,0 +1,47 @@
+# Data Validation Pipeline Configuration
+
+# Data paths
+data_path: "data"
+raw_data_path: "data/raw"
+processed_data_path: "data/processed"
+
+# Required columns for dataset validation
+required_columns:
+  - order_id
+  - customer_id
+  - product_id
+  - order_date
+  - order_qty
+
+# Numeric columns that should be validated
+numeric_columns:
+  - order_qty
+  - unit_price
+  - revenue
+  - quantity
+
+# Date columns that should be validated
+date_columns:
+  - order_date
+  - delivery_date
+  - transaction_date
+
+# Business validation rules
+validation_rules:
+  min_order_qty: 0
+  max_order_qty: 100000
+  min_price: 0
+  max_price: 100000
+  date_range_years: 5
+  max_missing_pct: 20  # Maximum allowed percentage of missing values
+
+# Data quality thresholds
+quality_thresholds:
+  max_duplicates_pct: 5
+  max_outliers_pct: 10
+  min_data_completeness: 80
+
+# Logging configuration
+logging:
+  level: INFO
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
