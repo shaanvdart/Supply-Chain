@@ -251,9 +251,8 @@ class CustomerOrdersPredictRequest(BaseModel):
     end: date
     customers: Optional[List[str]] = None
     products: Optional[List[str]] = None
-    cities: Optional[List[str]] = None          # ← NEW
-    # min_qty: Optional[float] = None
-    # min_qty: Optional[float] = Field(None, ge=0) # ← NEW
+    cities: Optional[List[str]] = None
+    channels: Optional[List[str]] = None
     min_qty: Optional[float] = Field(None, ge=0, description="Minimum predicted qty filter (>= 0)")
     # api_key: Optional[str] = None  # keep if you’re using auth
 
@@ -2745,6 +2744,26 @@ async def customer_orders_predict(
                 city_set = set(_norm_list(body.cities))
                 out_df = out_df[out_df[city_col].map(_norm).isin(city_set)]
 
+        # Channels: handle both original and one-hot encoded styles in output filtering
+        if getattr(body, "channels", None):
+            chan_set = set(_norm_list(body.channels))
+            if "channel" in out_df.columns:
+                out_df = out_df[out_df["channel"].map(_norm).isin(chan_set)]
+            else:
+                # Support one-hot encoded columns
+                masks = []
+                for chan_name in chan_set:
+                    # Try title case (Retail), lower case (retail), and upper case (RETAIL)
+                    for variant in [chan_name.capitalize(), chan_name.lower(), chan_name.upper()]:
+                        col_name = f"channel_{variant}"
+                        if col_name in out_df.columns:
+                            masks.append(out_df[col_name] == 1)
+                            break
+                if masks:
+                    # Union of all selected channels
+                    combined_mask = pd.concat(masks, axis=1).any(axis=1)
+                    out_df = out_df[combined_mask]
+
             # ---- quantity column & filters (BEFORE pagination) ----
         qty_col = next((c for c in ["pred_order_qty", "prediction", "yhat", "forecast_qty"]
                         if c in out_df.columns), None)
@@ -3053,13 +3072,48 @@ async def customer_orders_options(
             # most frequent first
             return s.value_counts().head(limit).index.tolist()
 
+        # Intelligent channel extraction - Aggregate from all sources
+        channel_options = set()
+        if "channel" in df.columns:
+            channel_options.update(_vals("channel"))
+        
+        # 1. Main dataset encoded columns
+        encoded_channels = [c.replace('channel_', '') for c in df.columns if c.startswith('channel_')]
+        channel_options.update(encoded_channels)
+        
+        # 2. Reference data sources
+        for src_name in ['promotional_calendar', 'forecast_scenarios', 'customer_master']:
+            ref_df = getattr(data_manager, src_name, None)
+            if ref_df is not None and not ref_df.empty and 'channel' in ref_df.columns:
+                channel_options.update(ref_df['channel'].dropna().unique().tolist())
+        
+        # 3. Fallback to 'type' column
+        if not channel_options and "type" in df.columns:
+            channel_options.update(_vals("type"))
+
+        channel_list = sorted(list(channel_options))
+
         if column:
-            return {column: _vals(column), "total_rows": int(len(df))}
+            # Map frontend aliases to dataframe columns
+            if column == "skus":
+                vals = _vals("sku_id") if "sku_id" in df.columns else _vals("product_id")
+            elif column == "locations":
+                vals = _vals("location") if "location" in df.columns else _vals("city")
+            elif column == "customers":
+                vals = _vals("customer") if "customer" in df.columns else _vals("customer_id")
+            elif column == "channels":
+                vals = channel_list
+                if q: # Apply search to channel list if q provided
+                    vals = [c for c in vals if str(q).lower() in c.lower()]
+            else:
+                vals = _vals(column)
+            
+            return {column: vals, "total_rows": int(len(df))}
 
         return {
             "skus": _vals("sku_id") if "sku_id" in df.columns else _vals("product_id"),
             "locations": _vals("location") if "location" in df.columns else _vals("city"),
-            "channels": _vals("channel") if "channel" in df.columns else _vals("type"),
+            "channels": channel_list,
             "customers": _vals("customer") if "customer" in df.columns else _vals("customer_id"),
             # Keep original keys for other components if any
             "products": _vals("product_id"),
@@ -3267,6 +3321,8 @@ async def generate_daily_forecast(params: DailyForecastParams):
         }).reset_index()
         
         if 'is_promotional' in daily_data.columns:
+            # Ensure boolean for indexing
+            daily_data['is_promotional'] = daily_data['is_promotional'].astype(bool)
             base_days = daily_data[~daily_data['is_promotional']]
             promo_days = daily_data[daily_data['is_promotional']]
             
@@ -3274,7 +3330,8 @@ async def generate_daily_forecast(params: DailyForecastParams):
             historical_promo_avg = float(promo_days['order_qty'].mean()) if not promo_days.empty else 0.0
             
             if historical_base_avg > 0 and historical_promo_avg > 0:
-                promo_lift = max(0.1, min(3.0, (historical_promo_avg / historical_base_avg) - 1.0))
+                # Use actual ratio but cap at 7.0x incremental lift (permits up to 8x total)
+                promo_lift = max(0.1, min(7.0, (historical_promo_avg / historical_base_avg) - 1.0))
             else:
                 promo_lift = 0.3
             
@@ -3282,12 +3339,18 @@ async def generate_daily_forecast(params: DailyForecastParams):
         else:
             historical_base_avg = float(daily_data['order_qty'].mean())
             historical_promo_avg = 0.0
-            promo_lift = 0.3
+            promo_lift = 0.5
             promo_frequency = 0.1
         
-        df_dow = df.copy()
-        df_dow['day_of_week'] = df_dow['order_date'].dt.dayofweek
-        dow_patterns = df_dow.groupby('day_of_week')['order_qty'].agg(['mean', 'std']).fillna(0)
+        # Calculate DOW patterns from daily totals (not per-record) to ensure correct scale
+        daily_base_data = daily_data[~daily_data['is_promotional']].copy()
+        daily_base_data['day_of_week'] = pd.to_datetime(daily_base_data['order_date']).dt.dayofweek
+        dow_patterns = daily_base_data.groupby('day_of_week')['order_qty'].agg(['mean', 'std']).fillna(0)
+        
+        # Fallback to general patterns if no pure base days (rare)
+        if dow_patterns.empty or dow_patterns['mean'].sum() == 0:
+             daily_data['day_of_week'] = pd.to_datetime(daily_data['order_date']).dt.dayofweek
+             dow_patterns = daily_data.groupby('day_of_week')['order_qty'].agg(['mean', 'std']).fillna(0)
         
         if len(daily_data) >= 14:
             recent_avg = daily_data['order_qty'].tail(7).mean()
@@ -3300,13 +3363,55 @@ async def generate_daily_forecast(params: DailyForecastParams):
         
         days = max(1, params.forecast_days)
         # Use params.start_date if provided, otherwise use historical last date
+        last_history_date = df['order_date'].max()
         if params.start_date:
             start_date = pd.to_datetime(params.start_date)
             logger.info(f"Using requested start date: {params.start_date}")
         else:
-            last_date = df['order_date'].max()
-            start_date = last_date + pd.Timedelta(days=1)
+            start_date = last_history_date + pd.Timedelta(days=1)
             logger.info(f"Using historical last date + 1: {start_date}")
+
+        # --- Promotional Calendar Integration ---
+        active_promo_dates = set()
+        product_name = None
+        if params.sku_id:
+            sku_info = data_manager.get_sku_info(params.sku_id)
+            product_name = sku_info.get('product_name')
+            
+            if product_name and not data_manager.promotional_calendar.empty:
+                cal = data_manager.promotional_calendar.copy()
+                cal['start_date'] = pd.to_datetime(cal['start_date'])
+                cal['end_date'] = pd.to_datetime(cal['end_date'])
+                
+                # Match by product name
+                matching_promos = cal[cal['product_name'].astype(str).str.contains(str(product_name), case=False, na=False)]
+                
+                forecast_end = start_date + pd.Timedelta(days=days)
+                
+                for _, promo in matching_promos.iterrows():
+                    p_start = promo['start_date']
+                    p_end = promo['end_date']
+                    
+                    # Intersect promo range with forecast range
+                    overlap_start = max(start_date, p_start)
+                    overlap_end = min(forecast_end, p_end)
+                    
+                    if overlap_start <= overlap_end:
+                        curr = overlap_start
+                        while curr <= overlap_end:
+                            active_promo_dates.add(curr.date())
+                            curr += pd.Timedelta(days=1)
+                
+                if active_promo_dates:
+                    logger.info(f"✅ Found {len(active_promo_dates)} planned promo days for '{product_name}' in calendar")
+                    # If we found calendar promos, we use those instead of random
+                    use_calendar_promos = True
+                else:
+                    use_calendar_promos = False
+            else:
+                use_calendar_promos = False
+        else:
+            use_calendar_promos = False
 
         dates = []
         base_forecast = []
@@ -3320,18 +3425,23 @@ async def generate_daily_forecast(params: DailyForecastParams):
             if dow in dow_patterns.index:
                 dow_mean = dow_patterns.loc[dow, 'mean']
                 dow_std = dow_patterns.loc[dow, 'std']
-                
-                base_demand = max(10, dow_mean + np.random.normal(0, max(10, dow_std * 0.3)))
+                # Correct variation scale
+                base_demand = max(10, dow_mean + np.random.normal(0, max(10, dow_std * 0.4)))
             else:
                 base_demand = max(10, historical_base_avg + np.random.normal(0, historical_base_avg * 0.1))
             
             base_demand += trend_slope * i
-            
             base_demand = max(10, base_demand)
             
-            promo_demand = 0.0
-            if np.random.random() < promo_frequency:
-                promo_demand = base_demand * promo_lift
+            # Deterministic vs Stochastic Promotions
+            is_promo_day = False
+            if use_calendar_promos:
+                is_promo_day = (future_date.date() in active_promo_dates)
+            else:
+                # Stochastic fallback based on historical frequency
+                is_promo_day = (np.random.random() < promo_frequency)
+            
+            promo_demand = (base_demand * promo_lift) if is_promo_day else 0.0
             
             base_forecast.append(round(base_demand))
             promotional_forecast.append(round(promo_demand))
@@ -4236,6 +4346,32 @@ async def get_dimension_values(dimension: str, limit: int = Query(200, le=500)):
         
         col_name = column_map[dimension]
         
+        # Enhanced logic for encoded dimensions (like channel)
+        if dimension == "channel":
+            channel_options = set()
+            # 1. Encoded columns
+            encoded = [c.replace('channel_', '') for c in df.columns if c.startswith('channel_')]
+            channel_options.update(encoded)
+            
+            # 2. Reference data
+            for src_name in ['promotional_calendar', 'forecast_scenarios', 'customer_master']:
+                ref_df = getattr(data_manager, src_name, None)
+                if ref_df is not None and not ref_df.empty and 'channel' in ref_df.columns:
+                    channel_options.update(ref_df['channel'].dropna().unique().tolist())
+            
+            # 3. Primary column
+            if col_name in df.columns:
+                channel_options.update(df[col_name].dropna().unique().tolist())
+                
+            if channel_options:
+                vals = sorted(list(channel_options))
+                return {
+                    "dimension": dimension,
+                    "values": vals,
+                    "total": len(vals),
+                    "source": "aggregated_sources"
+                }
+
         if col_name not in df.columns:
             logger.warning(f"Column {col_name} not found, using KC fallback for {dimension}")
             values = kc_values.get(dimension, [])
