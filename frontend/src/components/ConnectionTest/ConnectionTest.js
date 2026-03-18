@@ -1,7 +1,7 @@
 import React, { useEffect, useCallback, useRef } from 'react';
 import './ConnectionTest.css';
 
-const BACKEND_URL = 'http://localhost:8001';
+const BACKEND_URL = 'http://localhost:8000';
 const RETRY_DELAY = 5000; // 5 seconds between retries
 
 const ConnectionTest = ({ connectionStatus, setConnectionStatus, setError, compact = false }) => {

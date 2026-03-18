@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import './VersionSelector.css';
 
-const BACKEND_URL = 'http://localhost:8001';
+const BACKEND_URL = 'http://localhost:8000';
 
 const VersionSelector = ({ onSelectionChange }) => {
   const [versions, setVersions] = useState([]);

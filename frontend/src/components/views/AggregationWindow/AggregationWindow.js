@@ -3,7 +3,7 @@ import AggregationControl from '../../ControlPanel/AggregationControl';
 import './AggregationWindow.css';
 
 // Configuration for backend URL
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8001';
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
 const AggregationWindow = () => {
   const [loading, setLoading] = useState(false);

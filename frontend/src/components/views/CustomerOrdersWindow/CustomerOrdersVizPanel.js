@@ -7,7 +7,7 @@ import {
 } from "recharts";
 import "./CustomerOrdersVizPanel.css";
 
-const API_BASE = process.env.REACT_APP_API_BASE || "http://localhost:8001";
+const API_BASE = process.env.REACT_APP_API_BASE || "http://localhost:8000";
 
 /* ------------------------------ helpers ------------------------------ */
 async function fetchJSON(url, opts) {

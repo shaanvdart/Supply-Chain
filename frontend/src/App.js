@@ -33,7 +33,7 @@ import './components/VersionSelector.css';
 // Register Chart.js components
 ChartJS.register(...registerables, 'category', 'linear', 'point', 'line', 'bar', 'filler', 'title', 'tooltip', 'legend');
 
-const BACKEND_URL = 'http://localhost:8001';
+const BACKEND_URL = 'http://localhost:8000';
 
 // Enhanced Top Header Component with Export Dropdown
 const TopHeader = ({ onExport }) => {

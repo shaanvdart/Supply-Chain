@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import './AggregationControl.css';
 
 // Configuration for backend URL
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8001';
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
 const AggregationControl = ({ onAggregate, onDrillDown, loading, dataSummary }) => {
   const [params, setParams] = useState({

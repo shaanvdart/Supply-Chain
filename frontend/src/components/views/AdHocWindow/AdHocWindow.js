@@ -18,7 +18,7 @@ const AdHocWindow = ({ onAdHocAdjustment, loading, dataSummary, adHocData }) => 
         ...(target_date && { target_date })
       });
 
-      const response = await fetch(`http://localhost:8001/api/current-forecast?${params}`);
+      const response = await fetch(`http://localhost:8000/api/current-forecast?${params}`);
       if (response.ok) {
         const data = await response.json();
         setSuggestedForecast(data);

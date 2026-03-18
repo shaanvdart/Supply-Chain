@@ -33,11 +33,11 @@ const ForecastChart = ({ forecastsData }) => {
   useEffect(() => {
     const fetchChartData = async () => {
       try {
-        const highDemandRes = await fetch('http://localhost:8001/api/high-demand-products');
+        const highDemandRes = await fetch('http://localhost:8000/api/high-demand-products');
         const highDemandJson = await highDemandRes.json();
         setHighDemandData(highDemandJson);
 
-        const monthlyPeakRes = await fetch('http://localhost:8001/api/monthly-peak-demand');
+        const monthlyPeakRes = await fetch('http://localhost:8000/api/monthly-peak-demand');
         const monthlyPeakJson = await monthlyPeakRes.json();
         setMonthlyPeakData(monthlyPeakJson);
       } catch (error) {

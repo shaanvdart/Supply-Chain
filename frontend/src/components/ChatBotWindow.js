@@ -68,7 +68,7 @@ const ChatBotWindow = ({ onClose, forecastData }) => {
         // Get the current URL to determine the environment
         const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
         const apiBaseUrl = isLocalhost
-          ? 'http://localhost:8001'
+          ? 'http://localhost:8000'
           : window.location.origin;
 
         // Calculate total forecasted revenue if forecast data is available
@@ -185,7 +185,7 @@ const ChatBotWindow = ({ onClose, forecastData }) => {
     setIsTyping(true);
 
     try {
-      const response = await fetch(`http://localhost:8001/chatbot/sessions/${sessionId}/message`, {
+      const response = await fetch(`http://localhost:8000/chatbot/sessions/${sessionId}/message`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

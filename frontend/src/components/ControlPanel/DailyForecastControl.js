@@ -32,7 +32,7 @@ const DailyForecastControl = ({ onDailyForecast, loading, dataSummary }) => {
   useEffect(() => {
     const fetchOptions = async () => {
       try {
-        const response = await fetch('http://localhost:8001/api/customer-orders/options');
+        const response = await fetch('http://localhost:8000/api/customer-orders/options');
         if (response.ok) {
           const data = await response.json();
           setOptions(data);

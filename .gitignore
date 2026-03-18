@@ -1,0 +1,5 @@
+node_modules/backend/data/
+**/*.csv
+**/*.pkl
+**/__pycache__/
+frontend/temp_extract/
